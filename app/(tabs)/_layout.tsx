@@ -17,16 +17,16 @@ export default function TabLayout() {
         tabBarButton: HapticTab,
       }}>
       <Tabs.Screen
-        name="index"
+        name="(musica)" // <-- MUDADO: aponta para a nova pasta
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          title: 'Música', // <-- MUDADO
+          tabBarIcon: ({ color }) => <IconSymbol size={28} name="music.note" color={color} />, // <-- MUDADO
         }}
       />
       <Tabs.Screen
-        name="explore"
+        name="(video)"
         options={{
-          title: 'Explore',
+          title: 'Video',
           tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
         }}
       />
