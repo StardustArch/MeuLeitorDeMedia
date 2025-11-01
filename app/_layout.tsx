@@ -7,7 +7,7 @@ import 'react-native-reanimated';
 import { View, Text, StyleSheet } from 'react-native'; // Precisamos disto para o ecrã de loading
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { initDatabase } from './database'; // Importamos a nossa função
+import { initDatabase } from '../database'; // Importamos a nossa função
 import { PlayerProvider } from '@/components/Playercontext';
 
 // As suas configurações

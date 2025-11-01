@@ -1,14 +1,14 @@
 import { View, StyleSheet } from 'react-native';
-// --- AQUI ESTÁ A CORREÇÃO ---
-// Vamos importar o 'Video' da 'expo-av', que já está instalada
-import { Video } from 'expo-av'; 
-// -----------------------------
+// --- MUDANÇA 1: Importar da 'expo-video' ---
+import { useVideoPlayer, VideoView } from 'expo-video';
+// ------------------------------------------
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useRef, useContext } from 'react';
+import React, { useEffect, useContext } from 'react';
 import { useKeepAwake } from 'expo-keep-awake';
 
 // (Assumindo que os seus ficheiros estão na raiz do projeto)
-import { recordPlay } from './database'; 
+// 2. CORRIGIR O CAMINHO (de 'app/player-video.tsx' para a raiz)
+import { recordPlay } from '../database'; 
 import { PlayerContext } from '../components/Playercontext';
 
 export default function VideoPlayerScreen() {
@@ -17,48 +17,53 @@ export default function VideoPlayerScreen() {
   
   const router = useRouter();
   const { uri, id } = useLocalSearchParams();
-  // O tipo 'Video' agora está correto
-  const videoRef = useRef<Video>(null);
+  const context = useContext(PlayerContext); // <-- Obter o contexto
 
-  const context = useContext(PlayerContext);
-  
+  // --- MUDANÇA 3: Usar o novo Hook 'useVideoPlayer' ---
+  // Isto substitui o 'useRef' e o 'playAsync'
+  const player = useVideoPlayer(uri as string, player => {
+    player.play(); // Toca automaticamente
+  });
+  // ------------------------------------------------
+
   useEffect(() => {
     // 1. Pausar a música (se estiver a tocar)
     if (context?.isPlaying) {
       context.togglePlayPause();
     }
 
-    // 2. Gravar no DB que este vídeo foi visto
-    if (id) {
+    // 2. --- CORREÇÃO: Respeitar o "Lock" ---
+    //    Só registamos a reprodução se o 'PlayerContext'
+    //    NÃO estiver a sincronizar a lista de músicas.
+    if (id && context && !context.isSyncing) { 
       const numericId = parseInt(id as string, 10);
       if (!isNaN(numericId)) {
-        recordPlay(numericId);
+        console.log("Registrando a reprodução do vídeo...");
+        recordPlay(numericId); // Só regista se NÃO estiver a sincronizar
       }
+    } else if (id && context && context.isSyncing) {
+      // Se estiver a sincronizar, ignoramos o 'recordPlay' para evitar o crash
+      console.warn("Sincronização em curso. Reprodução de vídeo não registada para evitar 'lock'.");
     }
-
-    // 3. Tocar o vídeo automaticamente
-    // --- CORREÇÃO AQUI ---
-    // O método da 'expo-av' é 'playAsync()'
-    videoRef.current?.playAsync();
-    // ---------------------
+    // --- FIM DA CORREÇÃO ---
     
-  }, [id]);
+  }, [id, context]); // Adicionar 'context' às dependências
 
   return (
     <View style={styles.container}>
-      <Video
-        ref={videoRef}
+      {/* --- MUDANÇA 4: Usar o 'VideoView' --- */}
+      <VideoView
+        player={player}
         style={styles.video}
-        source={{ uri: uri as string }}
-        useNativeControls // Mostra os controlos nativos
-        resizeMode="contain"
-        onFullscreenUpdate={async (event: any) => { // 'any' para evitar erros de tipo
-          // 0 = Saiu do Fullscreen
-          if (event.fullscreenUpdate === 0) { 
-            router.back(); // Volta para a lista de vídeos
-          }
+        contentFit="contain" // (O novo 'resizeMode')
+        // (Corrigido o aviso de 'deprecated'. 'nativeControls' é o ideal)
+        nativeControls={true} 
+        onFullscreenExit={() => {
+          // Quando sai do ecrã inteiro, volta para trás
+          router.back();
         }}
       />
+      {/* -------------------------------------- */}
     </View>
   );
 }

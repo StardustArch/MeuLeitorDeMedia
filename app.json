@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "MeuLeitorDeMedia",
-    "slug": "MeuLeitorDeMedia",
+    "name": "Media A",
+    "slug": "Media A",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "meuleitordemedia",
+    "scheme": "mediaa",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
@@ -42,7 +42,8 @@
         }
       ],
       "expo-sqlite",
-      "expo-video"
+      "expo-video",
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

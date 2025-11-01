@@ -16,7 +16,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useFocusEffect } from 'expo-router';
 
 // Usando os caminhos que você confirmou que são corretos
-import { syncMediaItems, getMusicPaginated, getAllMusicIds } from '../../../app/database';
+import { syncMediaItems, getMusicPaginated, getAllMusicIds } from '../../../database';
 import { PlayerContext } from '../../../components/Playercontext';
 
 type MediaItem = {

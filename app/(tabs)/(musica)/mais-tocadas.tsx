@@ -8,13 +8,13 @@ import {
     ActivityIndicator,
     TouchableOpacity
 } from 'react-native';
-// 1. IMPORT DE 'Image' REMOVIDO
+import { Image } from 'expo-image'; 
 
 import { useFocusEffect } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
 
 // (Assumindo que 'database' está em 'app/')
-import { getMostPlayedMusic, getMostPlayedMusicIds } from '../../../app/database';
+import { getMostPlayedMusic, getMostPlayedMusicIds } from '../../..//database';
 import { PlayerContext } from '../../../components/Playercontext';
 
 // 2. TIPO 'MediaItem' ATUALIZADO (para corresponder ao PlayerContext)
@@ -27,7 +27,7 @@ type MediaItem = {
   artist: string | null; // <-- Único campo de metadados
 };
 
-// 3. 'placeholderCover' REMOVIDO
+const placeholderCover = require('@/assets/images/icon.png'); 
 
 export default function MaisTocadasScreen() {
   const [mostPlayed, setMostPlayed] = useState<MediaItem[]>([]);
@@ -99,7 +99,18 @@ export default function MaisTocadasScreen() {
           <View style={styles.listItem}>
             {/* O "Rank" (Posição) */}
             <ThemedText style={styles.rankText}>{index + 1}</ThemedText>
-            
+                        <Image
+              style={styles.coverImage}
+              // Nota: 'item.coverUri' foi o que definimos no DB
+              // Se o seu 'getMostPlayedMusic' não busca o 'cover' (Base64)
+              // isto pode não funcionar. O ideal era o 'PlayerContext'
+              // enriquecer esta imagem também, mas por agora usamos o 'coverUri'
+              // que guardámos na Sincronização.
+              // (Revertendo para 'placeholder' por agora, já que
+              // decidimos não guardar 'cover' na BD para o Expo Go)
+              source={placeholderCover}
+              transition={300}
+            />
             {/* Título e Artista */}
             <View style={styles.textContainer}>
               <ThemedText style={styles.title} numberOfLines={1}>
@@ -146,7 +157,12 @@ const styles = StyleSheet.create({
       minWidth: 20, // Garante alinhamento
       textAlign: 'center',
     },
-    // Removido 'coverImage'
+    coverImage: {
+      width: 50,
+      height: 50,
+      borderRadius: 4,
+      marginRight: 15,
+    },
     textContainer: {
       flex: 1, // Ocupa o espaço do meio
     },

@@ -15,7 +15,7 @@ import { Colors } from '@/constants/theme';
 
 import { PlayerContext } from '../../../components/Playercontext';
 // 2. CAMINHOS CORRIGIDOS (para corresponder ao 'mais-tocadas.tsx')
-import { getMediaById } from '../../../app/database'; 
+import { getMediaById } from '../../../database'; 
 
 // 3. TIPO 'MediaItem' ATUALIZADO (SIMPLES, como no 'mais-tocadas.tsx')
 type MediaItem = {
