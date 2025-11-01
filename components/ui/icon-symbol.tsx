@@ -15,9 +15,10 @@ type IconSymbolName = keyof typeof MAPPING;
  */
 const MAPPING = {
   'music.note': 'music-note',
-    'list.bullet': 'queue-music',
-    'chart.bar.fill': 'bar-chart',
+  'list.bullet': 'queue-music',
+  'chart.bar.fill': 'bar-chart',
   'play.circle.fill': 'play-circle',
+  'video.fill': 'video-fill',
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',

@@ -16,7 +16,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 
 // (Assumindo que 'database' e 'Playercontext' estão na raiz)
-import { syncMediaItems, getVideosPaginated } from '../../database'; 
+import { syncMediaItems, getVideosPaginated } from '../../../database'; 
 import { PlayerContext } from '../../../components/Playercontext';
 
 // (O tipo MediaItem simples, que vem da BD)

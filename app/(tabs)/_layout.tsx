@@ -27,7 +27,7 @@ export default function TabLayout() {
         name="(video)"
         options={{
           title: 'Video',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="paperplane.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={28} name="video.fill" color={color} />,
         }}
       />
     </Tabs>

@@ -6,7 +6,7 @@ import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { Image } from 'expo-image';
 // (Assumindo que 'database' está na raiz)
-import { getRecentVideos } from '../../database'; 
+import { getRecentVideos } from '../../../database'; 
 
 // (O tipo MediaItem simples, que vem da BD)
 type MediaItem = {
