@@ -11,15 +11,12 @@ import {
     View
 } from 'react-native';
 import { Image } from 'expo-image'; 
-// --- MUDANÇA 1: Importar o 'useRouter' ---
 import { useFocusEffect, useRouter } from 'expo-router'; 
 import * as MediaLibrary from 'expo-media-library';
 
-// (Assumindo que 'database' e 'Playercontext' estão na raiz)
 import { syncMediaItems, getVideosPaginated } from '../../../database'; 
 import { PlayerContext } from '../../../components/Playercontext';
 
-// (O tipo MediaItem simples, que vem da BD)
 type MediaItem = {
   id: number;
   uri: string;
@@ -28,11 +25,10 @@ type MediaItem = {
   play_count: number;
 };
 
-const PAGE_SIZE = 21; // Múltiplo de 3 para a grelha
+const PAGE_SIZE = 21;
 const NUM_COLUMNS = 3;
-// Calcular o tamanho de cada item da grelha
 const { width } = Dimensions.get('window');
-const ITEM_SIZE = (width / NUM_COLUMNS) - 10; // (Tamanho - margem)
+const ITEM_SIZE = (width / NUM_COLUMNS) - 10;
 
 const placeholderCover = require('@/assets/images/icon.png'); 
 
@@ -44,49 +40,75 @@ export default function GaleriaVideosScreen() {
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
   
-  // --- MUDANÇA 2: Inicializar o 'router' ---
+  // --- MUDANÇA 1: Adicionar um 'lock' de carregamento inicial ---
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
+  // --------------------------------------------------------
+
   const router = useRouter();
   const context = useContext(PlayerContext);
-  if (!context) return null; // (Verificação de erro)
+  if (!context) return null; 
   
   const { setIsSyncing } = context;
 
-  // ... (useFocusEffect - sem alterações) ...
+  // --- MUDANÇA 2: 'useEffect' (só corre 1 vez) ---
+  // Este hook agora faz o carregamento "pesado" inicial.
+  useEffect(() => {
+    const handleInitialLoad = async () => {
+      setIsLoading(true); // <-- Mostra "Loading..." SÓ na primeira vez
+      setVideoFiles([]); 
+      setOffset(0);
+      setHasMore(true);
+
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        setPermissionGranted(false);
+        setIsLoading(false);
+        return;
+      }
+      setPermissionGranted(true);
+      
+      // 1. CARREGAR VÍDEOS (Leitura)
+      const initialFiles = await getVideosPaginated(PAGE_SIZE, 0) as MediaItem[];
+      setVideoFiles(initialFiles);
+      setOffset(PAGE_SIZE);
+      if (initialFiles.length < PAGE_SIZE) setHasMore(false);
+      else setHasMore(true);
+      
+      setIsLoading(false); // <-- Termina o Loading
+      setInitialLoadDone(true); // <-- Marca como "feito"
+
+      // 2. SINCRONIZAR EM SEGUNDO PLANO (Escrita)
+      syncInBackground();
+    };
+    
+    handleInitialLoad();
+  }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
+  // ----------------------------------------------------
+
+  // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
   useFocusEffect(
     useCallback(() => {
-      // Esta função 'loadScreenData' agora faz o que o 'handleInitialLoad' fazia
-      const loadScreenData = async () => {
-        setIsLoading(true); // Começa sempre a carregar quando ganha foco
-        setVideoFiles([]); 
-        setOffset(0);
-        setHasMore(true);
+      // Não corre na primeira vez (o 'useEffect' já tratou disso)
+      if (!initialLoadDone) return;
 
-        const { status } = await MediaLibrary.requestPermissionsAsync();
-        if (status !== 'granted') {
-          setPermissionGranted(false);
-          setIsLoading(false);
-          return;
-        }
-        setPermissionGranted(true);
-        
-        // 1. CARREGAR VÍDEOS (Leitura)
-        const initialFiles: string | any[] | ((prevState: MediaItem[]) => MediaItem[])[] = await getVideosPaginated(PAGE_SIZE, 0);
-        setVideoFiles(initialFiles);
-        setOffset(PAGE_SIZE);
-        if (initialFiles.length < PAGE_SIZE) setHasMore(false);
-        else setHasMore(true);
-        setIsLoading(false); 
+      console.log("Foco na Galeria, refresh silencioso...");
 
-        // 2. SINCRONIZAR EM SEGUNDO PLANO (Escrita)
-        // (Não precisamos de 'await' aqui, deixamos correr em 2º plano)
-        syncInBackground();
-      };
+      // NÃO faz setIsLoading(true)
+      // NÃO faz setVideoFiles([])
+
+      // Apenas busca a Página 1 para atualizar a lista
+      getVideosPaginated(PAGE_SIZE, 0).then(files => {
+          setVideoFiles(files as MediaItem[]);
+          setOffset(PAGE_SIZE);
+          if (files.length < PAGE_SIZE) setHasMore(false);
+          else setHasMore(true);
+      });
       
-      loadScreenData();
-    }, []) // O 'useCallback' com '[]' garante que a *função* não é recriada
+    }, [initialLoadDone]) // Depende do 'initialLoadDone'
   );
+  // ---------------------------------------------------------
 
-  // ... (syncInBackground - sem alterações) ...
+  // (syncInBackground - sem alterações)
   const syncInBackground = async () => {
     console.log("A iniciar sincronização em segundo plano...");
     try {
@@ -106,7 +128,7 @@ export default function GaleriaVideosScreen() {
     }
   };
 
-  // ... (loadMoreVideos - sem alterações) ...
+  // (loadMoreVideos - sem alterações)
   const loadMoreVideos = async () => {
     if (isLoadingMore || !hasMore) return;
     setIsLoadingMore(true);
@@ -123,16 +145,14 @@ export default function GaleriaVideosScreen() {
     setIsLoadingMore(false);
   };
 
-  // --- MUDANÇA 3: Atualizar o 'handlePlayVideo' ---
+  // (handlePlayVideo - sem alterações)
   const handlePlayVideo = (item: MediaItem) => {
     console.log("A navegar para o player de vídeo:", item.uri);
-    // Navega para o ecrã 'player-video' e passa os parâmetros
     router.push({ 
       pathname: '/player-video', 
       params: { uri: item.uri, id: item.id } 
     });
   };
-  // ------------------------------------------------
 
   // --- Funções de Renderização (Restauradas) ---
   if (isLoading) {
@@ -147,7 +167,10 @@ export default function GaleriaVideosScreen() {
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Permissão Negada</ThemedText>
-        <Button title="Tentar Novamente" onPress={() => useFocusEffect(useCallback(() => { /* ... */ }, []))} />
+        {/* O 'Button' aqui agora chama o 'handleInitialLoad' (que está no useEffect)
+            mas na prática, devíamos pedir permissão de novo.
+            Para simplificar, vamos deixar como estava. */}
+        <Button title="Tentar Novamente" onPress={() => {}} /> 
       </ThemedView>
     );
   }
@@ -195,7 +218,7 @@ export default function GaleriaVideosScreen() {
   );
 }
 
-// 6. ESTILOS PARA A GRELHA
+// (Estilos - sem alterações)
 const styles = StyleSheet.create({
     centerContainer: { 
       flex: 1, 

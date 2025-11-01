@@ -18,7 +18,7 @@ const MAPPING = {
   'list.bullet': 'queue-music',
   'chart.bar.fill': 'bar-chart',
   'play.circle.fill': 'play-circle',
-  'video.fill': 'video-fill',
+  'video.fill': 'videocam',
   'paperplane.fill': 'send',
   'chevron.left.forwardslash.chevron.right': 'code',
   'chevron.right': 'chevron-right',

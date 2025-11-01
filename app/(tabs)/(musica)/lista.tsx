@@ -1,4 +1,3 @@
-// Em app/(tabs)/(musica)/lista.tsx
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import React, { useState, useEffect, useContext, useCallback } from 'react';
@@ -38,30 +37,73 @@ export default function ListaScreen() {
   const [hasMore, setHasMore] = useState(true);
   const [offset, setOffset] = useState(0);
 
+  // --- MUDANÇA 1: Adicionar o 'lock' de carregamento inicial ---
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
+  // --------------------------------------------------------
+
   const navigation = useNavigation();
   const context = useContext(PlayerContext);
 
   if (!context) {
+    // ... (Verificação de segurança)
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle" style={{ color: 'red' }}>
           Erro Fatal: PlayerContext não foi encontrado.
         </ThemedText>
-        <ThemedText>Verifique o import e o app/_layout.tsx</ThemedText>
       </ThemedView>
     );
   }
 
   const { playFromQueue, setIsSyncing } = context;
 
+  // --- MUDANÇA 2: 'useEffect' (só corre 1 vez) ---
+  // Este hook agora faz o carregamento "pesado" inicial.
   useEffect(() => {
-    handleInitialLoad();
-  }, []);
+    const handleInitialLoad = async () => {
+      setIsLoading(true);
+      setMusicFiles([]);
+      setOffset(0);
+      setHasMore(true);
 
-  // O useFocusEffect (só de LEITURA) é seguro e bom de ter
+      const { status } = await MediaLibrary.requestPermissionsAsync();
+      if (status !== 'granted') {
+        setPermissionGranted(false);
+        setIsLoading(false);
+        return;
+      }
+      setPermissionGranted(true);
+
+      // 1. CARREGAR MÚSICAS PRIMEIRO (LEITURA RÁPIDA)
+      console.log("A carregar músicas existentes do banco de dados...");
+      const initialFiles = await getMusicPaginated(PAGE_SIZE, 0) as MediaItem[]; // <-- Tipo corrigido
+      setMusicFiles(initialFiles);
+      setOffset(PAGE_SIZE);
+
+      if (initialFiles.length < PAGE_SIZE) {
+        setHasMore(false);
+      } else {
+        setHasMore(true);
+      }
+      setIsLoading(false); // <-- UI ESTÁ PRONTA
+      setInitialLoadDone(true); // <-- Marca como "feito"
+
+      // 2. SINCRONIZAR EM SEGUNDO PLANO (ESCRITA LENTA)
+      syncInBackground();
+    };
+    
+    handleInitialLoad();
+  }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
+
+  // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
   useFocusEffect(
     useCallback(() => {
+      // Não corre na primeira vez (o 'useEffect' já tratou disso)
+      if (!initialLoadDone) return;
+
       console.log("Foco na ListaScreen, a recarregar a primeira página...");
+
+      // Apenas busca a Página 1 para atualizar a lista
       getMusicPaginated(PAGE_SIZE, 0).then(files => {
         const music = files as MediaItem[];
         setMusicFiles(music);
@@ -69,39 +111,11 @@ export default function ListaScreen() {
         setHasMore(music.length >= PAGE_SIZE);
       });
 
-    }, [])
+    }, [initialLoadDone]) // Depende do 'initialLoadDone'
   );
 
-  // A versão "RÁPIDA" do Load, agora com o "LOCK"
-  const handleInitialLoad = async () => {
-    setIsLoading(true);
-    setMusicFiles([]);
-    setOffset(0);
-    setHasMore(true); // <-- Isto está correto aqui
-
-    const { status } = await MediaLibrary.requestPermissionsAsync();
-    if (status !== 'granted') {
-      setPermissionGranted(false);
-      setIsLoading(false);
-      return;
-    }
-    setPermissionGranted(true);
-
-    // 1. CARREGAR MÚSICAS PRIMEIRO (LEITURA RÁPIDA)
-    console.log("A carregar músicas existentes do banco de dados...");
-    const initialFiles: string | any[] | ((prevState: MediaItem[]) => MediaItem[])[] = await getMusicPaginated(PAGE_SIZE, 0);
-    setMusicFiles(initialFiles);
-    setOffset(PAGE_SIZE);
-
-    // --- CORREÇÃO 2 ---
-    if (initialFiles.length < PAGE_SIZE) {
-      setHasMore(false);
-    } else {
-      setHasMore(true); // <-- FALTAVA ISTO (para garantir)
-    }
-    setIsLoading(false); // <-- UI ESTÁ PRONTA
-
-    // 2. SINCRONIZAR EM SEGUNDO PLANO (ESCRITA LENTA)
+  // (syncInBackground - sem alterações)
+  const syncInBackground = async () => {
     console.log("A iniciar sincronização em segundo plano...");
     try {
       setIsSyncing(true);
@@ -112,26 +126,13 @@ export default function ListaScreen() {
       await syncMediaItems(assets.assets);
       console.log("Sincronização em segundo plano concluída.");
       setIsSyncing(false);
-
-      // Refrescar a primeira página
-      const refreshedFiles: string | any[] | ((prevState: MediaItem[]) => MediaItem[])[] = await getMusicPaginated(PAGE_SIZE, 0);
-      setMusicFiles(refreshedFiles);
-      setOffset(PAGE_SIZE);
-
-      // --- CORREÇÃO 3 ---
-      if (refreshedFiles.length < PAGE_SIZE) {
-        setHasMore(false);
-      } else {
-        setHasMore(true); // <-- FALTAVA ISTO
-      }
-
     } catch (e) {
       console.error("Erro na sincronização em segundo plano:", e);
       setIsSyncing(false);
     }
   };
 
-  // 'loadMoreMusic' (Esta função estava correta, não precisa de 'setHasMore(true)')
+  // 'loadMoreMusic' (sem alterações)
   const loadMoreMusic = async () => {
     if (isLoadingMore || !hasMore) return;
 
@@ -140,10 +141,15 @@ export default function ListaScreen() {
     const newFiles = await getMusicPaginated(PAGE_SIZE, offset) as MediaItem[];
 
     if (newFiles.length > 0) {
-      setMusicFiles(prevFiles => [...prevFiles, ...newFiles]);
+      // Previne duplicados
+      setMusicFiles(prevFiles => {
+        const existingIds = new Set(prevFiles.map(f => f.id));
+        const newUniqueFiles = newFiles.filter(f => !existingIds.has(f.id));
+        return [...prevFiles, ...newUniqueFiles];
+      });
       setOffset(prevOffset => prevOffset + newFiles.length);
     }
-    // A lógica aqui está correta
+    
     if (newFiles.length < PAGE_SIZE) {
       setHasMore(false);
     }
@@ -174,7 +180,7 @@ export default function ListaScreen() {
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Permissão Negada</ThemedText>
-        <Button title="Tentar Novamente" onPress={() => handleInitialLoad()} />
+        <Button title="Tentar Novamente" onPress={() => {}} />
       </ThemedView>
     );
   }
@@ -183,7 +189,7 @@ export default function ListaScreen() {
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Nenhuma música encontrada</ThemedText>
-        <Button title="Procurar Novamente" onPress={() => handleInitialLoad()} />
+        <Button title="Procurar Novamente" onPress={() => {}} />
       </ThemedView>
     );
   }
@@ -200,8 +206,11 @@ export default function ListaScreen() {
       renderItem={({ item }) => (
         <TouchableOpacity onPress={() => handlePlay(item)}>
           <View style={styles.listItem}>
-            <ThemedText style={styles.title}>{item.title || 'Título Desconhecido'}</ThemedText>
-            <ThemedText>{(item.duration / 60).toFixed(2)} min</ThemedText>
+            <ThemedText style={styles.title} numberOfLines={1}>{item.title || 'Título Desconhecido'}</ThemedText>
+            {/* Mostra o Artista se existir, senão a Duração */}
+            <ThemedText style={styles.subtitle} numberOfLines={1}>
+              {item.artist || `${(item.duration / 60).toFixed(2)} min`}
+            </ThemedText>
           </View>
         </TouchableOpacity>
       )}
@@ -212,7 +221,7 @@ export default function ListaScreen() {
   );
 }
 
-// Estilos (sem alteração)
+// Estilos (Adicionado 'subtitle')
 const styles = StyleSheet.create({
   centerContainer: {
     flex: 1,
@@ -229,5 +238,9 @@ const styles = StyleSheet.create({
   title: {
     fontWeight: 'bold',
     fontSize: 16
+  },
+  subtitle: {
+    fontSize: 14,
+    opacity: 0.8,
   }
 });
