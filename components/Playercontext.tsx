@@ -1,8 +1,15 @@
 import React, { createContext, useState, ReactNode, useEffect, useRef } from 'react';
-// 1. IMPORTAR 'PlaybackStatus'
-import { Audio, AVPlaybackStatus } from 'expo-av';
-// (Assumindo que o 'database' está na raiz)
-import { recordPlay, getMediaById, updateMediaMetadata } from '../database';
+// --- MUDANÇA 1: Mudar os imports para a nova API 'expo-audio' ---
+import { 
+  useAudioPlayer, 
+  useAudioPlayerStatus, 
+  AudioPlayer, 
+  AudioStatus, 
+  setAudioModeAsync 
+} from 'expo-audio';
+// -----------------------------------------------------------
+
+import { recordPlay, getMediaById, updateMediaMetadata } from '../database'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MusicInfo from 'expo-music-info-2';
 
@@ -19,7 +26,7 @@ type MediaItem = {
 type RepeatMode = 'off' | 'one' | 'all';
 
 // 3. TIPO 'PlaybackStatus' (para a barra de progresso)
-// (Definimos um tipo simplificado do que 'expo-av' nos dá)
+// (Este tipo personalizado continua a ser útil para a nossa UI)
 type PlayerStatus = {
   isLoaded: boolean;
   positionMillis: number;
@@ -43,86 +50,117 @@ type PlayerContextType = {
   isSyncing: boolean;
   setIsSyncing: (syncing: boolean) => void;
   playSongFromQueue: (song: MediaItem, index: number) => void;
-
-  // --- NOVAS FUNÇÕES PARA O PROGRESSO ---
   playbackStatus: PlayerStatus | null;
   seekToPosition: (millis: number) => void;
-  // ------------------------------------
 };
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
 
-// Valor inicial para o estado do progresso
 const initialPlaybackStatus: PlayerStatus = {
   isLoaded: false,
   positionMillis: 0,
-  durationMillis: 1, // 1 para evitar divisão por zero
+  durationMillis: 1, 
 };
 
 export const PlayerProvider = ({ children }: { children: ReactNode }) => {
-  // ... (seus states: sound, currentSong, etc.) ...
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  // --- MUDANÇA 5: Usar os novos Hooks 'expo-audio' ---
+  const player = useAudioPlayer(null);
+  const status: AudioStatus = useAudioPlayerStatus(player);
+  // ----------------------------------------------------
+
+  // States que ainda controlamos
   const [currentSong, setCurrentSong] = useState<MediaItem | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [playQueue, setPlayQueue] = useState<number[]>([]);
   const [originalQueue, setOriginalQueue] = useState<number[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [isSyncing, setIsSyncing] = useState(false);
-  const [didJustFinish, setDidJustFinish] = useState(false);
-
-  // --- NOVO STATE PARA O PROGRESSO ---
-  const [playbackStatus, setPlaybackStatus] = useState<PlayerStatus | null>(initialPlaybackStatus);
-
-  const soundRef = useRef<Audio.Sound | null>(null);
-
-  // ... (useEffect de Audio.setAudioModeAsync - sem alterações) ...
-  useEffect(() => { /* ... */ }, []);
-  // ... (useEffect para carregar definições - sem alterações) ...
-  useEffect(() => { /* ... */ }, []);
-  // ... (useEffect para 'didJustFinish' - sem alterações) ...
+  
+  // MUDANÇA 6: 'useEffect' para o modo de Áudio
   useEffect(() => {
-    if (didJustFinish) {
-      setDidJustFinish(false);
+    setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: true,
+      interruptionModeAndroid: 'duckOthers', 
+    });
+  }, []);
+
+  // ... (useEffect para carregar definições - sem alterações) ...
+  useEffect(() => { 
+    const loadSettings = async () => {
+      try {
+        const storedRepeat = await AsyncStorage.getItem('repeatMode');
+        const storedShuffle = await AsyncStorage.getItem('isShuffle');
+        if (storedRepeat) setRepeatMode(storedRepeat as RepeatMode);
+        if (storedShuffle) setIsShuffle(storedShuffle === 'true');
+        console.log('Definições carregadas:', {storedRepeat, storedShuffle});
+      } catch (e) {
+        console.error('Falha ao carregar definições', e);
+      }
+    };
+    loadSettings();
+   }, []);
+   
+  // MUDANÇA 7: 'useEffect' para "Auto-Next"
+  useEffect(() => {
+    // Usamos 'status.isLoaded' para garantir que o player não está "morto"
+    if (status.isLoaded && status.didJustFinish) {
+      console.log('Música acabou, a decidir o que fazer (com hook)...');
       if (repeatMode === 'one') {
-        soundRef.current?.replayAsync();
+        console.log('A repetir a mesma música');
+        player.seekTo(0);
+        player.play();
       } else {
+        console.log('A chamar playNext()');
         playNext(true);
       }
     }
-  }, [didJustFinish]);
+  }, [status.isLoaded, status.didJustFinish]); // Ouve ambas as propriedades
 
   /**
-   * 5. 'loadAndPlaySong' (Esta função está correta, com o Caching)
+   * MUDANÇA 8: 'loadAndPlaySong' RE-ORDENADO para ser INSTANTÂNEO
    */
   const loadAndPlaySong = async (song: MediaItem) => {
-    if (soundRef.current) {
-      await soundRef.current.unloadAsync();
+    
+    // --- PASSO 1: TOCA A MÚSICA IMEDIATAMENTE ---
+    // (O 'replace' pára a música antiga e carrega a nova)
+    try {
+      player.replace({ uri: song.uri });
+      player.play();
+      // A UI vai mostrar o 'title' antigo (nome do ficheiro) por um segundo
+      setCurrentSong(song); 
+    } catch (error) {
+      console.error('Erro ao carregar o som:', error);
+      return; // Se falhar, não continua
     }
-    setPlaybackStatus(initialPlaybackStatus);
+    // ---------------------------------------------
+    
+    // --- PASSO 2: FAZER O TRABALHO LENTO EM SEGUNDO PLANO ---
 
-    if (!isSyncing) {
-      await recordPlay(song.id);
-    } else {
-      console.log('SYNC EM CURSO: "recordPlay" ignorado.');
-    }
-
+    
     let songToPlay = { ...song };
 
+    // --- LÓGICA DE CACHE (Correta, mas agora corre em 2º plano) ---
     if (songToPlay.artist === null) {
-      console.log(`Metadados não encontrados no cache do DB. Buscando para: ${song.uri}`);
+      console.log(`Buscando metadados (2º plano) para: ${song.uri}`);
       try {
         const info = await (MusicInfo as any).getMusicInfoAsync(song.uri, {
           title: true,
           artist: true
         });
+        
         const metadataToSave: { title: string, artist: string } = {
           title: info?.title || songToPlay.title,
           artist: info?.artist || "" 
         };
+        console.log(metadataToSave)
         songToPlay = { ...songToPlay, ...metadataToSave };
         await updateMediaMetadata(song.id, metadataToSave);
+           if (metadataToSave) {
+        setCurrentSong(songToPlay);
+    }
       } catch (e) {
         console.warn("Falha ao ler metadados com 'expo-music-info-2'", e);
         await updateMediaMetadata(song.id, { 
@@ -134,47 +172,49 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     } else {
       console.log(`Metadados carregados do cache do DB para: ${song.title}`);
     }
+    // --- FIM DA LÓGICA DE CACHE ---
     
-    try {
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: songToPlay.uri },
-        { shouldPlay: true, progressUpdateIntervalMillis: 1000 }
-      );
-      
-      newSound.setOnPlaybackStatusUpdate((status: AVPlaybackStatus) => {
-        if (!status.isLoaded) return;
-        setPlaybackStatus({
-          isLoaded: true,
-          positionMillis: status.positionMillis,
-          durationMillis: status.durationMillis || 1,
-        });
-        if (status.didJustFinish) {
-          setDidJustFinish(true);
-        }
-      });
-      
-      soundRef.current = newSound;
-      setSound(newSound);
-      setCurrentSong(songToPlay);
-      setIsPlaying(true);
-    } catch (error) {
-      console.error('Erro ao carregar o som:', error);
-      setIsPlaying(false);
+    // --- PASSO 3: ATUALIZAR A UI (com metadados) ---
+    // (Se a música atual ainda for a mesma, atualiza a UI com o artista)
+    // if (player.source?.uri === songToPlay.uri) {
+    //     setCurrentSong(songToPlay);
+    // }
+  };
+
+  // 🔥 Atualiza o play_count assim que a música começa MESMO a tocar
+const lastRecordedId = useRef<number | null>(null);
+
+useEffect(() => {
+  if (status.playing && currentSong) {
+    if (lastRecordedId.current !== currentSong.id) {
+      console.log(`🎧 Música começou: ${currentSong.title} (ID: ${currentSong.id})`);
+      recordPlay(currentSong.id)
+        .then(() => {
+          console.log(`✅ Play registado manualmente para ID: ${currentSong.id}`);
+          lastRecordedId.current = currentSong.id;
+        })
+        .catch(err => console.error('Erro ao registar play manual:', err));
     }
+  }
+  // Quando parar de tocar, reseta para poder registar novamente
+  if (!status.playing) {
+    lastRecordedId.current = null;
+  }
+}, [status.playing, currentSong]);
+
+
+  // MUDANÇA 9: 'seekToPosition' (usa segundos)
+  const seekToPosition = (millis: number) => {
+    const seconds = millis / 1000;
+    player.seekTo(seconds);
   };
+  // -----------------------------
 
-  const seekToPosition = async (millis: number) => {
-    await soundRef.current?.setPositionAsync(millis);
-  };
-
-  // --- FUNÇÕES DE PLAYBACK (COM A CORREÇÃO DO "PISCAR") ---
-
+  // ... (playFromQueue - sem alterações, agora será rápido) ...
   const playFromQueue = async (song: MediaItem, queueSource: number[]) => {
-    if (soundRef.current) {
-      await soundRef.current.stopAsync();
-      setIsPlaying(false);
-      // setCurrentSong(null); // <-- REMOVIDO (Esta linha causava o "piscar")
-    }
+    // --- MUDANÇA 10: PÁRA A MÚSICA IMEDIATAMENTE ---
+    player.pause(); 
+    // ------------------------------------------
 
     const original = [...queueSource]; 
     const newIndex_sorted = original.findIndex(id => id === song.id);
@@ -198,38 +238,34 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     await loadAndPlaySong(song); 
   };
   
+  // ... (playSongFromQueue - sem alterações, agora será rápido) ...
   const playSongFromQueue = async (song: MediaItem, index: number) => {
-    if (soundRef.current) {
-      await soundRef.current.stopAsync();
-      setIsPlaying(false);
-      // setCurrentSong(null); // <-- REMOVIDO (Esta linha causava o "piscar")
-    }
+    // --- MUDANÇA 10: PÁRA A MÚSICA IMEDIATAMENTE ---
+    player.pause();
+    // ------------------------------------------
     
     setCurrentIndex(index);
     await loadAndPlaySong(song); 
   };
   
+  // ... (playNext - sem alterações, agora será rápido) ...
   const playNext = async (didJustFinish = false) => {
     if (playQueue.length === 0) return;
-
-    // Apenas paramos o som se for um clique *manual*
-    if (!didJustFinish && soundRef.current) {
-      await soundRef.current.stopAsync();
-      setIsPlaying(false);
-      // setCurrentSong(null); // <-- REMOVIDO (Esta linha causava o "piscar")
+    
+    // --- MUDANÇA 10: PÁRA A MÚSICA IMEDIATAMENTE (se for clique manual) ---
+    if (!didJustFinish) {
+      player.pause();
     }
+    // -----------------------------------------------------------------
 
     let nextIndex = currentIndex + 1;
     if (nextIndex >= playQueue.length) {
       if (repeatMode === 'all') {
         nextIndex = 0;
       } else {
-        // Se a música acabou (didJustFinish) E o repeat está 'off'
-        // AQUI SIM, limpamos tudo.
         if (didJustFinish) {
           setCurrentSong(null);
-          setIsPlaying(false);
-          await soundRef.current?.unloadAsync(); 
+          player.replace(null); // Limpa o player
           return;
         }
         nextIndex = 0;
@@ -243,14 +279,13 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   
+  // ... (playPrevious - sem alterações, agora será rápido) ...
   const playPrevious = async () => {
     if (playQueue.length === 0) return;
-    
-    if (soundRef.current) {
-      await soundRef.current.stopAsync();
-      setIsPlaying(false);
-      // setCurrentSong(null); // <-- REMOVIDO (Esta linha causava o "piscar")
-    }
+
+    // --- MUDANÇA 10: PÁRA A MÚSICA IMEDIATAMENTE ---
+    player.pause();
+    // ------------------------------------------
 
     let prevIndex = currentIndex - 1;
     if (prevIndex < 0) {
@@ -263,8 +298,8 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
       await loadAndPlaySong(prevSong);
     }
   };
-
-  // ... (toggleShuffle, cycleRepeatMode - sem alterações) ...
+  
+  // ... (toggleShuffle - sem alterações, ainda funciona) ...
   const toggleShuffle = () => {
     const newShuffleState = !isShuffle;
     AsyncStorage.setItem('isShuffle', newShuffleState.toString());
@@ -287,6 +322,8 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
       setCurrentIndex(newIndex);
     }
   };
+  
+  // ... (cycleRepeatMode - sem alterações, ainda funciona) ...
   const cycleRepeatMode = () => {
     let newRepeatMode: RepeatMode = 'all';
     if (repeatMode === 'off') newRepeatMode = 'all';
@@ -295,23 +332,26 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     AsyncStorage.setItem('repeatMode', newRepeatMode);
     setRepeatMode(newRepeatMode);
   };
-  
-  // 'togglePlayPause' (sem alterações, já está a usar a API 'expo-av')
-  const togglePlayPause = async () => {
-    if (!soundRef.current) return;
-    if (isPlaying) {
-      await soundRef.current.pauseAsync();
-      setIsPlaying(false);
+
+  // MUDANÇA 11: 'togglePlayPause' (sem 'async', sem 'await')
+  const togglePlayPause = () => {
+    if (status.playing) {
+      player.pause();
     } else {
-      await soundRef.current.playAsync();
-      setIsPlaying(true);
+      player.play();
     }
   };
 
-  // 'value' (sem alterações)
+  // MUDANÇA 12: O 'value' final
+  const simplePlaybackStatus: PlayerStatus = {
+    isLoaded: status.isLoaded,
+    positionMillis: (status.currentTime || 0) * 1000,
+    durationMillis: (status.duration || 1) * 1000,
+  };
+  
   const value = {
     currentSong,
-    isPlaying,
+    isPlaying: status.playing, // <-- Usar o estado do hook
     isShuffle,
     repeatMode,
     playFromQueue,
@@ -325,13 +365,14 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     isSyncing,
     setIsSyncing,
     playSongFromQueue,
-    playbackStatus,
+    playbackStatus: simplePlaybackStatus, // <-- Passar o estado traduzido
     seekToPosition,
   };
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 };
 
+// ... (Função shuffleArray - sem alterações) ...
 function shuffleArray<T>(array: T[]): T[] {
   let currentIndex = array.length, randomIndex;
   while (currentIndex !== 0) {

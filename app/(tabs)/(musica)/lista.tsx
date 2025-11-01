@@ -17,6 +17,7 @@ import { useFocusEffect } from 'expo-router';
 // Usando os caminhos que você confirmou que são corretos
 import { syncMediaItems, getMusicPaginated, getAllMusicIds } from '../../../database';
 import { PlayerContext } from '../../../components/Playercontext';
+import { loadMetadataSlowly } from '@/constants/useLazyMetadataLoader';
 
 type MediaItem = {
   id: number;
@@ -95,6 +96,18 @@ export default function ListaScreen() {
     handleInitialLoad();
   }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
 
+  useEffect(() => {
+  if (musicFiles.length > 0) {
+    console.log('Iniciando carregamento lento de metadados...');
+    loadMetadataSlowly(musicFiles, 1200, (id, metadata) => {
+      setMusicFiles(prev =>
+        prev.map(item => item.id === id ? { ...item, ...metadata } : item)
+      );
+    });
+  }
+}, [musicFiles.length]);
+
+
   // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
 useFocusEffect(
     useCallback(() => {
@@ -116,7 +129,7 @@ useFocusEffect(
       return () => clearTimeout(timer); 
 
     }, [initialLoadDone]) // Depende do 'initialLoadDone'
-  );
+  );  
 
   // (syncInBackground - sem alterações)
   const syncInBackground = async () => {

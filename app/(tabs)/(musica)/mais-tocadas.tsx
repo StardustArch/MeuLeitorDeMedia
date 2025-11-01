@@ -1,6 +1,6 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import React, { useState, useContext, useCallback, useEffect } from 'react'; // <-- Adicionado useEffect
+import React, { useState, useContext, useCallback } from 'react';
 import { 
     FlatList, 
     View, 
@@ -14,7 +14,7 @@ import { useFocusEffect } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
 
 // (Assumindo que 'database' está em 'app/')
-import { getMostPlayedMusic, getMostPlayedMusicIds } from '../../../database';
+import { getMostPlayedMusic, getMostPlayedMusicIds } from '../../..//database';
 import { PlayerContext } from '../../../components/Playercontext';
 
 // 2. TIPO 'MediaItem' ATUALIZADO (para corresponder ao PlayerContext)
@@ -31,11 +31,7 @@ const placeholderCover = require('@/assets/images/icon.png');
 
 export default function MaisTocadasScreen() {
   const [mostPlayed, setMostPlayed] = useState<MediaItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true); // <-- Mantém-se
-  
-  // --- MUDANÇA 1: Adicionar o 'lock' de carregamento inicial ---
-  const [initialLoadDone, setInitialLoadDone] = useState(false);
-  // --------------------------------------------------------
+  const [isLoading, setIsLoading] = useState(true);
 
   const context = useContext(PlayerContext);
   const navigation = useNavigation();
@@ -53,43 +49,20 @@ export default function MaisTocadasScreen() {
 
   const { playFromQueue } = context;
 
-  // --- MUDANÇA 2: 'useEffect' (só corre 1 vez) ---
-  // Este hook agora faz o carregamento "pesado" inicial.
-  useEffect(() => {
-    const runInitialLoad = async () => {
-      setIsLoading(true); // <-- Mostra "Loading..." SÓ na primeira vez
-      const data = await getMostPlayedMusic();
-      setMostPlayed(data as MediaItem[]);
-      setIsLoading(false);
-      setInitialLoadDone(true); // <-- Marca como "feito"
-    };
-    
-    runInitialLoad();
-  }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
-
-  // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
-useFocusEffect(
+  useFocusEffect(
     useCallback(() => {
-      if (!initialLoadDone) return;
-      
-      // Atrasar a busca para permitir que a animação da tab termine
-      const timer = setTimeout(() => {
-        console.log("Foco em Mais Tocadas, refresh silencioso (atrasado)...");
-        
-        getMostPlayedMusic().then(data => {
-          setMostPlayed(data as MediaItem[]);
-        });
-      }, 0); // 0ms é suficiente
-
-      // Limpar o timer se o utilizador sair do ecrã rapidamente
-      return () => clearTimeout(timer);
-
-    }, [initialLoadDone]) 
+      loadMostPlayed();
+    }, [])
   );
-  // ---------------------------------------------------------
 
-  // A função 'loadMostPlayed' foi incorporada nos hooks acima
-  
+  const loadMostPlayed = async () => {
+    setIsLoading(true);
+    // 4. CORRIGIDO O TIPO (getMostPlayedMusic retorna MediaItem[])
+    const data: MediaItem[] = await getMostPlayedMusic(); 
+    setMostPlayed(data);
+    setIsLoading(false);
+  };
+
   const handlePlay = async (item: MediaItem) => {
     const mostPlayedIds = await getMostPlayedMusicIds();
     playFromQueue(item, mostPlayedIds);
@@ -116,31 +89,40 @@ useFocusEffect(
     );
   }
 
-  // (renderItem - sem alterações)
+  // 5. ATUALIZAR O 'renderItem' PARA O ESTILO "RANK"
   return (
     <FlatList
       data={mostPlayed}
       keyExtractor={(item) => item.id.toString()}
-      renderItem={({ item, index }) => ( 
+      renderItem={({ item, index }) => ( // <-- Adicionado 'index'
         <TouchableOpacity onPress={() => handlePlay(item)}>
           <View style={styles.listItem}>
+            {/* O "Rank" (Posição) */}
             <ThemedText style={styles.rankText}>{index + 1}</ThemedText>
-            
-            <Image
+                        <Image
               style={styles.coverImage}
+              // Nota: 'item.coverUri' foi o que definimos no DB
+              // Se o seu 'getMostPlayedMusic' não busca o 'cover' (Base64)
+              // isto pode não funcionar. O ideal era o 'PlayerContext'
+              // enriquecer esta imagem também, mas por agora usamos o 'coverUri'
+              // que guardámos na Sincronização.
+              // (Revertendo para 'placeholder' por agora, já que
+              // decidimos não guardar 'cover' na BD para o Expo Go)
               source={placeholderCover}
               transition={300}
             />
-            
+            {/* Título e Artista */}
             <View style={styles.textContainer}>
               <ThemedText style={styles.title} numberOfLines={1}>
                 {item.title || 'Título Desconhecido'}
               </ThemedText>
               <ThemedText style={styles.artist} numberOfLines={1}>
+                {/* Agora usamos o 'item.artist' que vem da BD */}
                 {item.artist || 'Artista Desconhecido'}
               </ThemedText>
             </View>
 
+            {/* Contagem de Reproduções */}
             <View style={styles.playCountContainer}>
               <ThemedText style={styles.playCount}>{item.play_count}</ThemedText>
               <ThemedText style={styles.playCountLabel}>plays</ThemedText>
@@ -152,7 +134,7 @@ useFocusEffect(
   );
 }
 
-// (Estilos - sem alterações)
+// 6. ESTILOS ATUALIZADOS (para o estilo "Rank")
 const styles = StyleSheet.create({
     centerContainer: {
       flex: 1,
@@ -164,7 +146,7 @@ const styles = StyleSheet.create({
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 15,
-      paddingVertical: 15, 
+      paddingVertical: 15, // Aumentar o padding
       borderBottomWidth: 1,
       borderBottomColor: '#333'
     },
@@ -172,7 +154,7 @@ const styles = StyleSheet.create({
       fontSize: 16,
       fontWeight: 'bold',
       marginRight: 15,
-      minWidth: 20,
+      minWidth: 20, // Garante alinhamento
       textAlign: 'center',
     },
     coverImage: {
@@ -182,7 +164,7 @@ const styles = StyleSheet.create({
       marginRight: 15,
     },
     textContainer: {
-      flex: 1,
+      flex: 1, // Ocupa o espaço do meio
     },
     title: {
       fontWeight: 'bold',
@@ -193,7 +175,7 @@ const styles = StyleSheet.create({
       opacity: 0.8,
     },
     playCountContainer: {
-      alignItems: 'flex-end',
+      alignItems: 'flex-end', // Alinha à direita
       marginLeft: 10,
     },
     playCount: {
