@@ -20,52 +20,48 @@ export default function MusicaTabLayout() {
   const activeColor = Colors[colorScheme ?? 'light'].tint;
 
   return (
-    <Tab.Navigator
-      // Removido 'swipeEnabled={false}' daqui
-
+    <Tab.Navigator      
       screenOptions={{
         tabBarActiveTintColor: activeColor,
         tabBarLabelStyle: { fontWeight: 'bold' },
         tabBarIndicatorStyle: { backgroundColor: activeColor },
         
-        // --- AQUI ESTÁ A CORREÇÃO ---
-        // 'swipeEnabled' é uma *opção de ecrã*
+        // 'swipeEnabled: false' (como você já tinha)
         swipeEnabled: false, 
-        // ---------------------------
       }}
       style={{ paddingTop: top }} 
     >
       {/* 2. Usar a prop 'component' para ligar o ecrã */}
-<Tab.Screen
-  name="lista"
-  component={ListaScreen}
-  options={{
-    title: 'Minha Lista',
-    tabBarIcon: ({ color }) => (
-      <IconSymbol size={24} name="list.bullet" color={color} />
-    ),
-  }}
-/>
-<Tab.Screen
-  name="mais-tocadas"
-  component={MaisTocadasScreen}
-  options={{
-    title: 'Mais Tocadas',
-    tabBarIcon: ({ color }) => (
-      <IconSymbol size={24} name="chart.bar.fill" color={color} />
-    ),
-  }}
-/>
-<Tab.Screen
-  name="player"
-  component={PlayerScreen}
-  options={{
-    title: 'A Tocar',
-    tabBarIcon: ({ color }) => (
-      <IconSymbol size={24} name="play.circle.fill" color={color} />
-    ),
-  }}
-/>
+      <Tab.Screen
+        name="lista"
+        component={ListaScreen}
+        options={{
+          title: 'Minha Lista',
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={24} name="list.bullet" color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="mais-tocadas"
+        component={MaisTocadasScreen}
+        options={{
+          title: 'Mais Tocadas',
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={24} name="chart.bar.fill" color={color} />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="player"
+        component={PlayerScreen}
+        options={{
+          title: 'A Tocar',
+          tabBarIcon: ({ color }) => (
+            <IconSymbol size={24} name="play.circle.fill" color={color} />
+          ),
+        }}
+      />
 
     </Tab.Navigator>
   );

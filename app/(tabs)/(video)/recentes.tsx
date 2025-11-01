@@ -1,9 +1,10 @@
-// Em app/(tabs)/(videos)/recentes.tsx
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import React, { useState, useCallback } from 'react';
-import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+// 1. Imports atualizados
+import React, { useState, useCallback, useEffect } from 'react';
+import { FlatList, StyleSheet, TouchableOpacity, View, ActivityIndicator } from 'react-native';
+// 2. Importar o 'useRouter' para podermos tocar o vídeo
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 // (Assumindo que 'database' está na raiz)
 import { getRecentVideos } from '../../../database'; 
@@ -21,24 +22,66 @@ const placeholderCover = require('@/assets/images/icon.png');
 
 export default function RecentesVideosScreen() {
   const [recentVideos, setRecentVideos] = useState<MediaItem[]>([]);
+  
+  // --- MUDANÇA 3: Adicionar 'isLoading' e o 'lock' ---
+  const [isLoading, setIsLoading] = useState(true);
+  const [initialLoadDone, setInitialLoadDone] = useState(false);
+  
+  // 4. Inicializar o 'router'
+  const router = useRouter();
+  
+  // --- MUDANÇA 5: 'useEffect' (só corre 1 vez) ---
+  // Este hook faz o carregamento "pesado" inicial.
+  useEffect(() => {
+    const loadInitialRecent = async () => {
+      setIsLoading(true); // <-- Mostra "Loading..." SÓ na primeira vez
+      const data: any = await getRecentVideos(20);
+      setRecentVideos(data);
+      setIsLoading(false);
+      setInitialLoadDone(true); // <-- Marca como "feito"
+    };
+    loadInitialRecent();
+  }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
 
+  // --- MUDANÇA 6: 'useFocusEffect' (agora é "silencioso") ---
   useFocusEffect(
     useCallback(() => {
-      loadRecent();
-    }, [])
+      // Não corre na primeira vez (o 'useEffect' já tratou disso)
+      if (!initialLoadDone) return;
+      
+      console.log("Foco em Vídeos Recentes, refresh silencioso...");
+      
+      // NÃO faz setIsLoading(true)
+      // Apenas busca os dados para atualizar a lista
+      getRecentVideos(20).then(data => {
+        setRecentVideos(data as MediaItem[]);
+      });
+
+    }, [initialLoadDone]) // Depende do 'initialLoadDone'
   );
+  // ---------------------------------------------------------
 
-  const loadRecent = async () => {
-    // A nossa função 'getRecentVideos' já existe e funciona!
-    const data: any = await getRecentVideos(20); // Limite de 20
-    setRecentVideos(data);
-  };
-
+  // A função 'loadRecent' foi incorporada nos hooks acima
+  
+  // --- MUDANÇA 7: Adicionar o 'handlePlayVideo' ---
   const handlePlayVideo = (item: MediaItem) => {
-    console.log("Tocar vídeo:", item.uri);
-    // PRÓXIMO PASSO: Navegar para o ecrã do player de vídeo
-    // router.push({ pathname: '/video-player', params: { uri: item.uri, id: item.id } });
+    console.log("A navegar para o player de vídeo:", item.uri);
+    router.push({ 
+      pathname: '/player-video', 
+      params: { uri: item.uri, id: item.id } 
+    });
   };
+  // ---------------------------------------------
+
+  // --- MUDANÇA 8: Adicionar o 'return' de 'isLoading' ---
+  if (isLoading) {
+    return (
+      <ThemedView style={styles.centerContainer}>
+        <ActivityIndicator size="large" />
+      </ThemedView>
+    );
+  }
+  // ----------------------------------------------------
 
   if (recentVideos.length === 0) {
     return (
@@ -77,7 +120,7 @@ export default function RecentesVideosScreen() {
   );
 }
 
-// (Usando os estilos do 'lista.tsx' das músicas)
+// (Estilos - sem alterações)
 const styles = StyleSheet.create({
     centerContainer: {
       flex: 1,
@@ -112,3 +155,4 @@ const styles = StyleSheet.create({
       opacity: 0.8,
     }
 });
+

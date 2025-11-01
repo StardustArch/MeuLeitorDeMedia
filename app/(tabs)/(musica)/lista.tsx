@@ -96,20 +96,24 @@ export default function ListaScreen() {
   }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
 
   // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
-  useFocusEffect(
+useFocusEffect(
     useCallback(() => {
-      // Não corre na primeira vez (o 'useEffect' já tratou disso)
       if (!initialLoadDone) return;
 
-      console.log("Foco na ListaScreen, a recarregar a primeira página...");
+      // Atrasar a busca para permitir que a animação da tab termine
+      const timer = setTimeout(() => {
+        console.log("Foco na ListaScreen, refresh silencioso (atrasado)...");
 
-      // Apenas busca a Página 1 para atualizar a lista
-      getMusicPaginated(PAGE_SIZE, 0).then(files => {
-        const music = files as MediaItem[];
-        setMusicFiles(music);
-        setOffset(PAGE_SIZE);
-        setHasMore(music.length >= PAGE_SIZE);
-      });
+        getMusicPaginated(PAGE_SIZE, 0).then(files => {
+          const music = files as MediaItem[];
+          setMusicFiles(music);
+          setOffset(PAGE_SIZE);
+          setHasMore(music.length >= PAGE_SIZE);
+        });
+      }, 0); // 0ms é suficiente para 'atrasar'
+
+      // Limpar o timer se o utilizador sair do ecrã rapidamente
+      return () => clearTimeout(timer); 
 
     }, [initialLoadDone]) // Depende do 'initialLoadDone'
   );
