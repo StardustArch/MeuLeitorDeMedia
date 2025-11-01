@@ -16,6 +16,10 @@ export const Colors = {
     icon: '#687076',
     tabIconDefault: '#687076',
     tabIconSelected: tintColorLight,
+    // --- ADICIONADO ---
+    card: '#FFFFFF',      // Cor para "cartões", como o painel da fila
+    border: '#E5E7EB',    // Uma cor de borda subtil
+    // ------------------
   },
   dark: {
     text: '#ECEDEE',
@@ -24,6 +28,10 @@ export const Colors = {
     icon: '#9BA1A6',
     tabIconDefault: '#9BA1A6',
     tabIconSelected: tintColorDark,
+    // --- ADICIONADO ---
+    card: '#1C1C1E',      // Um pouco mais claro que o fundo (como tínhamos "forçado")
+    border: '#333333',    // Uma borda escura subtil (como tínhamos "forçado")
+    // ------------------
   },
 };
 

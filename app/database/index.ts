@@ -1,14 +1,13 @@
-// Em app/database.js
 import * as SQLite from 'expo-sqlite';
 
-// A solução 'PRAGMA' para o 'database is locked' (isto está correto)
+// A solução 'PRAGMA' (está correta)
 const dbPromise = SQLite.openDatabaseAsync('mediaPlayer.db').then(async db => {
   await db.execAsync('PRAGMA journal_mode = DELETE;');
   console.log('Modo DELETE ativado.');
   return db;
 });
 
-// 1. 'Asset' type SIMPLES (do 'expo-media-library')
+// 1. 'Asset' type (está correto)
 type Asset = {
     uri: string;
     filename: string;
@@ -16,17 +15,18 @@ type Asset = {
     duration: number;
 };
 
-// 2. 'MediaItem' type SIMPLES
+// 2. 'MediaItem' type (SIMPLIFICADO, como você pediu)
 type MediaItem = {
   id: number;
   uri: string;
   title: string | null;
   duration: number;
+  artist: string | null; // <-- Único campo de metadados
   play_count: number;
 };
 
 /**
- * 3. 'initDatabase' SIMPLES (sem colunas extra)
+ * 3. 'initDatabase' (com a coluna 'artist')
  */
 export const initDatabase = async () => {
     try {
@@ -38,6 +38,7 @@ export const initDatabase = async () => {
                 uri TEXT NOT NULL UNIQUE,
                 title TEXT,
                 type TEXT,
+                artist TEXT, -- <-- Coluna para o cache
                 duration REAL,
                 play_count INTEGER DEFAULT 0
             );`
@@ -51,7 +52,7 @@ export const initDatabase = async () => {
             );`
         );
         
-        console.log('Banco de dados (Simples) inicializado com sucesso.');
+        console.log('Banco de dados (com cache de artista) inicializado.');
     } catch (error) {
         console.error('Erro ao inicializar banco de dados:', error);
         throw error;
@@ -59,7 +60,7 @@ export const initDatabase = async () => {
 };
 
 /**
- * 4. 'syncMediaItems' SIMPLES
+ * 4. 'syncMediaItems' (SIMPLES - não busca metadados aqui)
  */
 export const syncMediaItems = async (assets: Asset[]) => {
   if (!assets || assets.length === 0) return;
@@ -86,8 +87,33 @@ export const syncMediaItems = async (assets: Asset[]) => {
   }
 };
 
-// --- O RESTO DAS FUNÇÕES ---
-// (Não precisam de mudanças, mas o tipo de 'getMediaById' tem de ser o simples)
+// --- 5. A NOVA FUNÇÃO DE CACHING (SIMPLIFICADA) ---
+/**
+ * Atualiza uma música no DB com o artista e título.
+ */
+export const updateMediaMetadata = async (id: number, metadata: {
+  title?: string,
+  artist?: string,
+}) => {
+  try {
+    const db = await dbPromise;
+    await db.runAsync(
+      `UPDATE media SET title = ?, artist = ? WHERE id = ?;`,
+      [
+        // --- A CORREÇÃO ESTÁ AQUI ---
+        // Usamos '?? null' para converter 'undefined' em 'null'
+        metadata.title ?? null,
+        metadata.artist ?? null,
+        id
+        // -----------------------------
+      ]
+    );
+    console.log(`Metadados (artista) salvos no cache do DB para o ID: ${id}`);
+  } catch (e) {
+    console.error("Erro ao salvar metadados no DB:", e);
+  }
+};
+// ---------------------------------
 
 export const recordPlay = async (mediaId:any) => {
   try {
@@ -104,7 +130,7 @@ export const recordPlay = async (mediaId:any) => {
 export const getMusicPaginated = async (limit = 20, offset = 0) => {
     try {
         const db = await dbPromise;
-        const results = await db.getAllAsync(
+        const results = await db.getAllAsync<MediaItem>( // <-- Usar o tipo MediaItem
             `SELECT * FROM media WHERE type = 'audio' 
              ORDER BY title ASC 
              LIMIT ? OFFSET ?;`,
@@ -117,19 +143,12 @@ export const getMusicPaginated = async (limit = 20, offset = 0) => {
     }
 };
 
-/**
- * Obtém vídeos (apenas 'video') do banco de dados de forma paginada.
- * @param {number} limit - Quantos itens por página.
- * @param {number} offset - A partir de qual item começar (a "página").
- */
 export const getVideosPaginated = async (limit = 30, offset = 0) => {
     try {
         const db = await dbPromise;
-        // A única mudança é 'WHERE type = 'video''
-        const results = await db.getAllAsync(
+        const results = await db.getAllAsync<MediaItem>( // <-- Usar o tipo MediaItem
             `SELECT * FROM media WHERE type = 'video' 
-             ORDER BY id DESC -- (Mais novos primeiro)
-             LIMIT ? OFFSET ?;`,
+             ORDER BY id DESC;`,
             [limit, offset]
         );
         return results;
@@ -139,15 +158,10 @@ export const getVideosPaginated = async (limit = 30, offset = 0) => {
     }
 };
 
-/**
- * Obtém os vídeos recentemente abertos.
- * @param {number} limit - Quantos vídeos trazer (ex: 10)
- */
 export const getRecentVideos = async (limit = 10) => {
     try {
         const db = await dbPromise;
-        
-        const results = await db.getAllAsync(
+        const results = await db.getAllAsync<MediaItem>( // <-- Usar o tipo MediaItem
             `SELECT m.*, MAX(ph.timestamp) as last_played
              FROM play_history ph
              JOIN media m ON ph.media_id = m.id
@@ -197,7 +211,6 @@ export const getMostPlayedMusicIds = async (limit = 10) => {
 export const getMediaById = async (id: number): Promise<MediaItem | null> => {
     try {
         const db = await dbPromise;
-        // 5. Garantir que o tipo de retorno é o 'MediaItem' SIMPLES
         const result = await db.getFirstAsync<MediaItem>(
             `SELECT * FROM media WHERE id = ?;`,
             [id]
@@ -209,11 +222,10 @@ export const getMediaById = async (id: number): Promise<MediaItem | null> => {
     }
 };
 
-// ... (as suas outras funções, como getMostPlayedMusic, etc.)
 export const getMostPlayedMusic = async (limit = 10) => {
     try {
         const db = await dbPromise;
-        const results = await db.getAllAsync(
+        const results = await db.getAllAsync<MediaItem>( // <-- Usar o tipo MediaItem
             `SELECT * FROM media
              WHERE type = 'audio' AND play_count > 0
              ORDER BY play_count DESC
@@ -226,3 +238,4 @@ export const getMostPlayedMusic = async (limit = 10) => {
         return [];
     }
 };
+

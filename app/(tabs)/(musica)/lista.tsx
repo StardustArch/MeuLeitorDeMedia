@@ -25,6 +25,7 @@ type MediaItem = {
   title: string | null;
   duration: number;
   play_count: number;
+  artist: string | null;
 };
 
 const PAGE_SIZE = 20;

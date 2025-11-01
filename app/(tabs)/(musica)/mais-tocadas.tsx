@@ -8,31 +8,26 @@ import {
     ActivityIndicator,
     TouchableOpacity
 } from 'react-native';
-// 1. IMPORTAR O 'Image'
-import { Image } from 'expo-image'; 
+// 1. IMPORT DE 'Image' REMOVIDO
+
 import { useFocusEffect } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
 
-// Usando os caminhos que você confirmou
+// (Assumindo que 'database' está em 'app/')
 import { getMostPlayedMusic, getMostPlayedMusicIds } from '../../../app/database';
 import { PlayerContext } from '../../../components/Playercontext';
 
-// 2. TIPO 'MediaItem' ATUALIZADO
-// (Para incluir os metadados que o 'getMostPlayedMusic' busca)
+// 2. TIPO 'MediaItem' ATUALIZADO (para corresponder ao PlayerContext)
 type MediaItem = {
   id: number;
   uri: string;
   title: string | null;
   duration: number;
   play_count: number;
-  artist?: string;
-  album?: string;
-  cover?: string; // (Base64)
-  coverMimeType?: string; // (image/png etc.)
+  artist: string | null; // <-- Único campo de metadados
 };
 
-// 3. IMPORTAR O PLACEHOLDER
-const placeholderCover = require('@/assets/images/icon.png'); 
+// 3. 'placeholderCover' REMOVIDO
 
 export default function MaisTocadasScreen() {
   const [mostPlayed, setMostPlayed] = useState<MediaItem[]>([]);
@@ -63,8 +58,8 @@ export default function MaisTocadasScreen() {
   const loadMostPlayed = async () => {
     setIsLoading(true);
     // 4. CORRIGIDO O TIPO (getMostPlayedMusic retorna MediaItem[])
-    const data = await getMostPlayedMusic(); 
-    setMostPlayed(data as MediaItem[]); // Garantir que o tipo está correto
+    const data: MediaItem[] = await getMostPlayedMusic(); 
+    setMostPlayed(data);
     setIsLoading(false);
   };
 
@@ -94,7 +89,7 @@ export default function MaisTocadasScreen() {
     );
   }
 
-  // 5. ATUALIZAR O 'renderItem' PARA O NOVO ESTILO
+  // 5. ATUALIZAR O 'renderItem' PARA O ESTILO "RANK"
   return (
     <FlatList
       data={mostPlayed}
@@ -105,26 +100,13 @@ export default function MaisTocadasScreen() {
             {/* O "Rank" (Posição) */}
             <ThemedText style={styles.rankText}>{index + 1}</ThemedText>
             
-            {/* A Capa */}
-            <Image
-              style={styles.coverImage}
-              // Nota: 'item.coverUri' foi o que definimos no DB
-              // Se o seu 'getMostPlayedMusic' não busca o 'cover' (Base64)
-              // isto pode não funcionar. O ideal era o 'PlayerContext'
-              // enriquecer esta imagem também, mas por agora usamos o 'coverUri'
-              // que guardámos na Sincronização.
-              // (Revertendo para 'placeholder' por agora, já que
-              // decidimos não guardar 'cover' na BD para o Expo Go)
-              source={placeholderCover}
-              transition={300}
-            />
-
             {/* Título e Artista */}
             <View style={styles.textContainer}>
               <ThemedText style={styles.title} numberOfLines={1}>
                 {item.title || 'Título Desconhecido'}
               </ThemedText>
               <ThemedText style={styles.artist} numberOfLines={1}>
+                {/* Agora usamos o 'item.artist' que vem da BD */}
                 {item.artist || 'Artista Desconhecido'}
               </ThemedText>
             </View>
@@ -141,7 +123,7 @@ export default function MaisTocadasScreen() {
   );
 }
 
-// 6. ESTILOS ATUALIZADOS
+// 6. ESTILOS ATUALIZADOS (para o estilo "Rank")
 const styles = StyleSheet.create({
     centerContainer: {
       flex: 1,
@@ -153,7 +135,7 @@ const styles = StyleSheet.create({
       flexDirection: 'row',
       alignItems: 'center',
       paddingHorizontal: 15,
-      paddingVertical: 10,
+      paddingVertical: 15, // Aumentar o padding
       borderBottomWidth: 1,
       borderBottomColor: '#333'
     },
@@ -164,12 +146,7 @@ const styles = StyleSheet.create({
       minWidth: 20, // Garante alinhamento
       textAlign: 'center',
     },
-    coverImage: {
-      width: 50,
-      height: 50,
-      borderRadius: 4,
-      marginRight: 15,
-    },
+    // Removido 'coverImage'
     textContainer: {
       flex: 1, // Ocupa o espaço do meio
     },
@@ -194,3 +171,4 @@ const styles = StyleSheet.create({
       opacity: 0.7,
     }
 });
+

@@ -1,34 +1,29 @@
 import React, { createContext, useState, ReactNode, useEffect, useRef } from 'react';
-// 1. IMPORTAR 'PlaybackStatus'
-import { Audio, AVPlaybackStatus } from 'expo-av'; 
-import { recordPlay, getMediaById } from '../app/database'; 
+import { Audio, AVPlaybackStatus } from 'expo-av';
+// 1. IMPORT CORRETO (baseado no seu ficheiro)
+import { recordPlay, getMediaById, updateMediaMetadata } from '../app/database'; 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import MusicInfo from 'expo-music-info-2';
 
-// 2. TIPO 'MediaItem' (com 'coverMimeType' - a sua correção)
+// 2. TIPO 'MediaItem' (com 'artist' - como no seu database.js)
 type MediaItem = {
   id: number;
   uri: string;
   title: string | null;
   duration: number;
   play_count: number;
-  artist?: string;
-  album?: string;
-  cover?: string; // (Base64)
-  coverMimeType?: string; // (image/png etc.)
+  artist: string | null; // <-- O único campo de metadados
 };
 
 type RepeatMode = 'off' | 'one' | 'all';
 
-// 3. TIPO 'PlaybackStatus' (para a barra de progresso)
-// (Definimos um tipo simplificado do que 'expo-av' nos dá)
 type PlayerStatus = {
   isLoaded: boolean;
   positionMillis: number;
   durationMillis: number;
 };
 
-// 4. ATUALIZAR O 'PlayerContextType'
+// 3. ATUALIZAR O 'PlayerContextType' (para corresponder ao seu DB)
 type PlayerContextType = {
   currentSong: MediaItem | null;
   isPlaying: boolean;
@@ -45,24 +40,19 @@ type PlayerContextType = {
   isSyncing: boolean;
   setIsSyncing: (syncing: boolean) => void;
   playSongFromQueue: (song: MediaItem, index: number) => void;
-
-  // --- NOVAS FUNÇÕES PARA O PROGRESSO ---
   playbackStatus: PlayerStatus | null;
   seekToPosition: (millis: number) => void;
-  // ------------------------------------
 };
 
 export const PlayerContext = createContext<PlayerContextType | undefined>(undefined);
 
-// Valor inicial para o estado do progresso
 const initialPlaybackStatus: PlayerStatus = {
   isLoaded: false,
   positionMillis: 0,
-  durationMillis: 1, // 1 para evitar divisão por zero
+  durationMillis: 1, 
 };
 
 export const PlayerProvider = ({ children }: { children: ReactNode }) => {
-  // ... (seus states: sound, currentSong, etc.) ...
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [currentSong, setCurrentSong] = useState<MediaItem | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -73,17 +63,14 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   const [isSyncing, setIsSyncing] = useState(false);
   const [didJustFinish, setDidJustFinish] = useState(false);
-  
-  // --- NOVO STATE PARA O PROGRESSO ---
   const [playbackStatus, setPlaybackStatus] = useState<PlayerStatus | null>(initialPlaybackStatus);
-
   const soundRef = useRef<Audio.Sound | null>(null);
 
-  // ... (useEffect de Audio.setAudioModeAsync - sem alterações) ...
+  // ... (useEffect de Audio.setAudioModeAsync) ...
   useEffect(() => { /* ... */ }, []);
-  // ... (useEffect para carregar definições - sem alterações) ...
+  // ... (useEffect para carregar definições) ...
   useEffect(() => { /* ... */ }, []);
-  // ... (useEffect para 'didJustFinish' - sem alterações) ...
+  // ... (useEffect para 'didJustFinish') ...
   useEffect(() => {
     if (didJustFinish) {
       setDidJustFinish(false); 
@@ -96,14 +83,13 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
   }, [didJustFinish]);
 
   /**
-   * 5. 'loadAndPlaySong' ATUALIZADO (com MusicInfo e Progresso)
+   * 5. 'loadAndPlaySong' ATUALIZADO (com Lógica de Cache CORRIGIDA)
    */
   const loadAndPlaySong = async (song: MediaItem) => {
     if (soundRef.current) {
       await soundRef.current.unloadAsync();
     }
     
-    // Resetar o progresso
     setPlaybackStatus(initialPlaybackStatus);
     
     if (!isSyncing) {
@@ -114,38 +100,61 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     
     let songToPlay = { ...song };
 
-    try {
-      const info = await MusicInfo.getMusicInfoAsync(song.uri, {
-        title: true,
-        artist: true
-      });
-      if (info) {
-        songToPlay.title = info.title || song.title;
-        songToPlay.artist = info.artist;
+    // --- A LÓGICA DE CACHE (CORRIGIDA) ---
+    // Se 'artist' for 'null', significa que NUNCA verificámos
+    if (songToPlay.artist === null) {
+      console.log(`Metadados não encontrados no cache do DB. Buscando para: ${song.uri}`);
+      try {
+        const info = await (MusicInfo as any).getMusicInfoAsync(song.uri, {
+          title: true,
+          artist: true
+        });
+        
+        // Prepara o 'metadata' para salvar
+        const metadataToSave: { title: string, artist: string } = {
+          // Se 'info.title' existir, usa-o. Se não, mantém o título antigo (nome do ficheiro)
+          title: info?.title || songToPlay.title,
+          // Se 'info.artist' existir, usa-o. Se não, guarda "" (vazio)
+          artist: info?.artist || "" 
+        };
+        
+        console.log("Metadados para salvar:", metadataToSave);
+
+        // 1. Atualiza a nossa variável local
+        songToPlay = { ...songToPlay, ...metadataToSave };
+        
+        // 2. SALVA NO DB PARA A PRÓXIMA VEZ
+        await updateMediaMetadata(song.id, metadataToSave);
+
+      } catch (e) {
+        console.warn("Falha ao ler metadados com 'expo-music-info-2'", e);
+        // Mesmo se falhar, guardamos como "verificado" para não tentar de novo
+        await updateMediaMetadata(song.id, { 
+          title: songToPlay.title || undefined, // Manter o título original
+          artist: "" 
+        });
+        songToPlay.artist = "";
       }
-    } catch (e) {
-      console.warn("Falha ao ler metadados com 'expo-music-info-2'", e);
+    } else {
+      // 'artist' é "" (falhou antes) ou "Nome do Artista" (sucesso antes)
+      // Em ambos os casos, carregamos do cache.
+      console.log(`Metadados carregados do cache do DB para: ${song.title}`);
     }
+    // --- FIM DA LÓGICA DE CACHE ---
     
     try {
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: songToPlay.uri },
-        // 5a. Pedir atualizações de progresso a cada 1 segundo
         { shouldPlay: true, progressUpdateIntervalMillis: 1000 } 
       );
       
-      // 5b. ATUALIZAR O 'setOnPlaybackStatusUpdate'
       newSound.setOnPlaybackStatusUpdate((status: AVPlaybackStatus) => {
         if (!status.isLoaded) return;
-        
-        // Atualiza o estado da barra de progresso
         setPlaybackStatus({
           isLoaded: true,
           positionMillis: status.positionMillis,
           durationMillis: status.durationMillis || 1,
         });
-
-        // Lógica de "Acabou de Tocar" (igual a antes)
         if (status.didJustFinish) {
           setDidJustFinish(true);
         }
@@ -162,14 +171,11 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  // --- NOVA FUNÇÃO DE "SEEK" ---
   const seekToPosition = async (millis: number) => {
     await soundRef.current?.setPositionAsync(millis);
   };
-  // -----------------------------
 
   // ... (O resto do seu PlayerContext.tsx está PERFEITO) ...
-  // ... (playFromQueue, playSongFromQueue, playNext, playPrevious, etc.)
   const playFromQueue = async (song: MediaItem, queueSource: number[]) => {
     const original = [...queueSource]; 
     const newIndex_sorted = original.findIndex(id => id === song.id);
@@ -190,10 +196,13 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
       setCurrentIndex(newIndex_sorted);
       setOriginalQueue(original);
     }
-    await loadAndPlaySong(song);
+    // O 'song' que passamos aqui é o SIMPLES (do DB)
+    // O 'loadAndPlaySong' vai enriquecê-lo
+    await loadAndPlaySong(song); 
   };
   const playSongFromQueue = async (song: MediaItem, index: number) => {
     setCurrentIndex(index);
+    // 'song' aqui é o item SIMPLES da lista 'queueDetails'
     await loadAndPlaySong(song); 
   };
   const playNext = async (didJustFinish = false) => {
@@ -213,10 +222,11 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
       }
     }
     const nextSongId = playQueue[nextIndex];
-    const nextSong = await getMediaById(nextSongId); 
+    // 'nextSong' é o item COMPLETO (com 'artist') do DB
+    const nextSong = (await getMediaById(nextSongId)); 
     if (nextSong) {
       setCurrentIndex(nextIndex);
-      await loadAndPlaySong(nextSong as MediaItem);
+      await loadAndPlaySong(nextSong);
     }
   };
   const playPrevious = async () => {
@@ -226,10 +236,11 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
       prevIndex = playQueue.length - 1;
     }
     const prevSongId = playQueue[prevIndex];
-    const prevSong = await getMediaById(prevSongId);
+    // 'prevSong' é o item COMPLETO (com 'artist') do DB
+    const prevSong = (await getMediaById(prevSongId));
     if (prevSong) {
       setCurrentIndex(prevIndex);
-      await loadAndPlaySong(prevSong as MediaItem);
+      await loadAndPlaySong(prevSong);
     }
   };
   const toggleShuffle = () => {
@@ -273,7 +284,6 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     }
   };
   
-  // --- MUDANÇA FINAL: Adicionar ao 'value' ---
   const value = {
     currentSong,
     isPlaying,
@@ -290,9 +300,8 @@ export const PlayerProvider = ({ children }: { children: ReactNode }) => {
     isSyncing,
     setIsSyncing,
     playSongFromQueue,
-    
-    playbackStatus, // <-- ADICIONADO
-    seekToPosition, // <-- ADICIONADO
+    playbackStatus,
+    seekToPosition,
   };
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;

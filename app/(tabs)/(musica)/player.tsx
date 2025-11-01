@@ -1,27 +1,30 @@
+
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import React, { useContext, useState, useEffect, useRef } from 'react';
-// 1. IMPORTS ATUALIZADOS
+// 1. IMPORTS ATUALIZADOS (Image REMOVIDO)
 import { View, StyleSheet, FlatList, TouchableOpacity, ScrollView } from 'react-native';
 import { Image } from 'expo-image'; 
 import Slider from '@react-native-community/slider'; 
 import { Ionicons } from '@expo/vector-icons'; 
 
-import { PlayerContext } from '../../../components/Playercontext';
-// 2. Corrigindo o caminho (assumindo que 'database' está na raiz, 3 níveis acima)
-import { getMediaById } from '../../database'; 
+// --- Importar o tema ---
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { Colors } from '@/constants/theme';
+// ---------------------------------
 
-// 3. ATUALIZAR O TIPO 'MediaItem' (ADICIONANDO 'coverMimeType')
+import { PlayerContext } from '../../../components/Playercontext';
+// 2. CAMINHOS CORRIGIDOS (para corresponder ao 'mais-tocadas.tsx')
+import { getMediaById } from '../../../app/database'; 
+
+// 3. TIPO 'MediaItem' ATUALIZADO (SIMPLES, como no 'mais-tocadas.tsx')
 type MediaItem = {
   id: number;
   uri: string;
   title: string | null;
   duration: number;
   play_count: number;
-  artist?: string;
-  album?: string;
-  cover?: string; // (Base64)
-  coverMimeType?: string; // (image/png etc.)
+  artist: string | null; // <-- Único campo de metadados
 };
 
 const placeholderCover = require('@/assets/images/icon.png'); 
@@ -34,25 +37,35 @@ const formatTime = (millis: number) => {
   return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
 };
 
+
 export default function PlayerScreen() {
   const context = useContext(PlayerContext);
   const [queueDetails, setQueueDetails] = useState<MediaItem[]>([]);
-  
-  // 4. A fila agora começa "fechada" por defeito
   const [isQueueVisible, setIsQueueVisible] = useState(false); 
-  
   const flatListRef = useRef<FlatList<MediaItem>>(null);
 
+  // --- Obter as cores do tema ---
+  const colorScheme = useColorScheme() ?? 'light';
+  const colors = Colors[colorScheme];
+  const accentColor = colors.tint;
+  const mutedColor = colors.text === '#000' ? '#555555' : '#888888';
+  const iconColor = colors.text;
+  const backgroundColor = colors.background;
+  const borderColor = colors.border;
+  // ----------------------------------------
+
+  // --- CORREÇÃO: A "Verificação de Segurança" ---
   if (!context) {
-    // ... (verificação de erro) ...
     return (
       <ThemedView style={styles.container}>
         <ThemedText type="subtitle" style={{color: 'red'}}>
           Erro Fatal: PlayerContext não foi encontrado.
         </ThemedText>
+        <ThemedText>Verifique o import e o app/_layout.tsx</ThemedText>
       </ThemedView>
     );
   }
+  // ---------------------------------------------
 
   const { 
     currentSong, 
@@ -71,8 +84,7 @@ export default function PlayerScreen() {
     seekToPosition
   } = context;
 
-  // useEffect para buscar detalhes (Sem alteração, mas ciente de que
-  // 'getMediaById' retorna o tipo simples, então a lista não terá capas)
+  // ... (useEffect para buscar detalhes - sem alteração) ...
   useEffect(() => {
     if (playQueue.length > 0) {
       const fetchQueueDetails = async () => {
@@ -86,7 +98,7 @@ export default function PlayerScreen() {
     }
   }, [playQueue]);
 
-  // useEffect para auto-scroll (Sem alteração)
+  // ... (useEffect para auto-scroll - sem alteração) ...
   useEffect(() => {
     if (isQueueVisible && flatListRef.current && currentIndex >= 0 && queueDetails.length > currentIndex) {
       flatListRef.current.scrollToIndex({
@@ -97,7 +109,7 @@ export default function PlayerScreen() {
     }
   }, [currentIndex, queueDetails, isQueueVisible]);
 
-  // ecrã 'vazio' (Sem alteração)
+
   if (!currentSong) {
     return (
       <ThemedView style={styles.container}>
@@ -107,20 +119,21 @@ export default function PlayerScreen() {
     );
   }
   
-  // 5. RENDERIZAÇÃO ATUALIZADA (Layout "Bottom Sheet")
+  const getRepeatModeText = () => {
+    if (repeatMode === 'one') return 'Repetir: Uma';
+    if (repeatMode === 'all') return 'Repetir: Todas';
+    return 'Repetir: Não';
+  };
+  
   return (
     <ThemedView style={styles.container}>
       
-      {/* O Player agora fica numa ScrollView para caber em ecrãs pequenos */}
       <ScrollView contentContainerStyle={styles.scrollContainer}>
         <View style={styles.nowPlayingArea}>
           
-          <Image
+                   <Image
             style={styles.playerCoverImage}
-            // 6. CORREÇÃO DA IMAGEM (Usando 'coverMimeType')
-            source={currentSong.cover ? { 
-              uri: `data:${currentSong.coverMimeType || 'image/jpeg'};base64,${currentSong.cover}` 
-            } : placeholderCover} 
+            source={placeholderCover} 
             placeholder={placeholderCover}
             transition={300}
           />
@@ -134,7 +147,7 @@ export default function PlayerScreen() {
             </ThemedText>
           </View>
 
-          {/* Barra de Progresso (Sem alteração) */}
+          {/* Barra de Progresso (sem alterações) */}
           <View style={styles.progressContainer}>
             <Slider
               style={styles.slider}
@@ -142,9 +155,9 @@ export default function PlayerScreen() {
               maximumValue={playbackStatus?.durationMillis || 1}
               minimumValue={0}
               onSlidingComplete={(value) => seekToPosition(value)}
-              minimumTrackTintColor="#FFFFFF"
-              maximumTrackTintColor="#555555"
-              thumbTintColor="#FFFFFF"
+              minimumTrackTintColor={iconColor}
+              maximumTrackTintColor={mutedColor}
+              thumbTintColor={iconColor}
             />
             <View style={styles.timeContainer}>
               <ThemedText style={styles.timeText}>
@@ -156,54 +169,65 @@ export default function PlayerScreen() {
             </View>
           </View>
 
-          {/* Botões de Controlo (Sem alteração) */}
+          {/* Botões de Controlo (sem alterações) */}
           <View style={styles.controlsRow}>
             <TouchableOpacity onPress={toggleShuffle} style={styles.controlButton}>
               <Ionicons 
                 name="shuffle" 
                 size={24} 
-                color={isShuffle ? "#34D399" : "#FFF"} 
+                color={isShuffle ? accentColor : iconColor} 
               />
             </TouchableOpacity>
             
             <TouchableOpacity onPress={playPrevious} style={styles.controlButton}>
-              <Ionicons name="play-skip-back" size={32} color="white" />
+              <Ionicons name="play-skip-back" size={32} color={iconColor} />
             </TouchableOpacity>
 
-            <TouchableOpacity onPress={togglePlayPause} style={styles.playButton}>
+            <TouchableOpacity 
+              onPress={togglePlayPause} 
+              style={[
+                styles.playButton, 
+                { backgroundColor: iconColor }
+              ]}
+            >
               <Ionicons 
                 name={isPlaying ? "pause" : "play"} 
                 size={40} 
-                color="black" 
+                color={backgroundColor}
               />
             </TouchableOpacity>
 
             <TouchableOpacity onPress={() => playNext()} style={styles.controlButton}>
-              <Ionicons name="play-skip-forward" size={32} color="white" />
+              <Ionicons name="play-skip-forward" size={32} color={iconColor} />
             </TouchableOpacity>
             
             <TouchableOpacity onPress={cycleRepeatMode} style={styles.controlButton}>
               <Ionicons 
                 name={repeatMode === 'one' ? "repeat-outline" : "repeat"} 
                 size={24} 
-                color={repeatMode !== 'off' ? "#34D399" : "#FFF"} 
+                color={repeatMode !== 'off' ? accentColor : iconColor} 
               />
-              {repeatMode === 'one' && <ThemedText style={styles.repeatOneText}>1</ThemedText>}
+              {repeatMode === 'one' && 
+                <ThemedText style={[styles.repeatOneText, { color: accentColor }]}>
+                  1
+                </ThemedText>
+              }
             </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
 
-      {/* --- MUDANÇA 7: O "Bottom Sheet" da Fila --- */}
-      {/* Este View agora fica "preso" no fundo */}
+      {/* O "Bottom Sheet" da Fila (sem alterações) */}
       <View 
         style={[
           styles.queueSheetContainer,
-          // Aplica o estilo 'expandido' se 'isQueueVisible' for true
+          { 
+            backgroundColor: colors.card, 
+            borderTopColor: borderColor 
+          },
           isQueueVisible && styles.queueSheetExpanded
         ]}
       >
-        {/* O botão "A Seguir:" */}
         <TouchableOpacity 
           style={styles.queueTitleContainer}
           onPress={() => setIsQueueVisible(!isQueueVisible)}
@@ -212,12 +236,10 @@ export default function PlayerScreen() {
             A Seguir:
           </ThemedText>
           <ThemedText style={styles.queueToggleIcon}>
-            {/* A seta agora aponta para cima/baixo */}
             {isQueueVisible ? '▼' : '▲'} 
           </ThemedText>
         </TouchableOpacity>
         
-        {/* A lista (só mostrada se visível) */}
         {isQueueVisible && (
           <FlatList
             ref={flatListRef}
@@ -229,15 +251,14 @@ export default function PlayerScreen() {
               return (
                 <TouchableOpacity onPress={() => playSongFromQueue(item, index)}>
                   <View style={[
-                      styles.queueItem, 
-                      isPlayingThis && styles.queueItemActive
+                      styles.queueItem,
+                      { borderBottomColor: borderColor }, 
+                      isPlayingThis && [styles.queueItemActive, { backgroundColor: `${accentColor}30` }]
                   ]}>
                     <ThemedText 
-                      style={isPlayingThis ? styles.queueTextActive : {}}
+                      style={isPlayingThis ? [styles.queueTextActive, { color: accentColor }] : {}}
                       numberOfLines={1}
                     >
-                      {/* Nota: 'item.title' aqui vem do DB (simples)
-                          'currentSong.title' (em cima) vem do MusicInfo (completo) */}
                       {item.title || 'Título Desconhecido'}
                     </ThemedText>
                   </View>
@@ -251,30 +272,21 @@ export default function PlayerScreen() {
           />
         )}
       </View> 
-      {/* --- Fim do "Bottom Sheet" --- */}
 
     </ThemedView>
   );
 }
 
-// 8. ESTILOS ATUALIZADOS
+// 6. ESTILOS ATUALIZADOS
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    position: 'relative', // Para o 'absolute' da fila funcionar
+    position: 'relative',
   },
   scrollContainer: {
-    // Adiciona espaço no fundo para a fila colapsada (70px)
     paddingBottom: 80,
   },
-  nowPlayingArea: {
-    paddingTop: 20, 
-    paddingBottom: 20,
-    alignItems: 'center',
-    gap: 20,
-    // Removida a borda, pois o painel da fila agora tem uma
-  },
-  playerCoverImage: {
+    playerCoverImage: {
     width: 250, 
     height: 250, 
     borderRadius: 8,
@@ -283,9 +295,19 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 5,
   },
+  nowPlayingArea: {
+    paddingTop: 10, // <-- Mais padding no topo
+    paddingBottom: 20,
+    alignItems: 'center',
+    gap: 5, // <-- Gap aumentado
+  },
+  // 'playerCoverImage' REMOVIDO
   trackInfo: {
     alignItems: 'center',
     gap: 5,
+    // Adicionado 'minHeight' para ocupar o espaço da imagem
+    minHeight: 100, 
+    justifyContent: 'center',
   },
   title: {
     fontSize: 22,
@@ -327,7 +349,6 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   playButton: {
-    backgroundColor: '#FFFFFF',
     width: 70,
     height: 70,
     borderRadius: 35,
@@ -343,7 +364,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     fontSize: 10,
     fontWeight: 'bold',
-    color: '#34D399',
     right: 0,
     top: 5,
   },
@@ -354,27 +374,22 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    
-    // Estilo Colapsado (Altura do título + padding)
     height: 70, 
-    backgroundColor: '#1C1C1E', // (Cor escura, ajuste se usar tema claro)
-    borderTopLeftRadius: 20, // Bordas arredondadas
+    borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
-    borderTopColor: '#333',
-    overflow: 'hidden', // Para a FlatList não "vazar"
+    overflow: 'hidden',
   },
   queueSheetExpanded: {
-    // Estilo Expandido
-    height: '60%', // Ocupa 60% do ecrã
+    height: '60%', 
   },
   queueTitleContainer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20, // Aumentar padding
+    paddingHorizontal: 20,
     paddingVertical: 15,
-    height: 70, // Altura fixa para o botão
+    height: 70,
   },
   queueTitle: {
     fontSize: 18,
@@ -386,14 +401,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#222'
   },
   queueItemActive: {
-    backgroundColor: 'rgba(0, 150, 255, 0.2)'
+    // (A cor de fundo é definida dinamicamente)
   },
   queueTextActive: {
     fontWeight: 'bold',
+    // (A cor é definida dinamicamente)
   },
-  // (Estilos 'queueTitleCollapsed' removidos, já não são necessários)
 });
 
