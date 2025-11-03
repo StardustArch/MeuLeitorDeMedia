@@ -1,14 +1,14 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import React, { useState, useContext, useCallback } from 'react';
-import { 
-    FlatList, 
-    View, 
-    StyleSheet, 
-    ActivityIndicator,
-    TouchableOpacity
+import {
+  FlatList,
+  View,
+  StyleSheet,
+  ActivityIndicator,
+  TouchableOpacity
 } from 'react-native';
-import { Image } from 'expo-image'; 
+import { Image } from 'expo-image';
 
 import { useFocusEffect } from 'expo-router';
 import { useNavigation } from '@react-navigation/native';
@@ -25,9 +25,10 @@ type MediaItem = {
   duration: number;
   play_count: number;
   artist: string | null; // <-- Único campo de metadados
+  cover_uri?: string | undefined
 };
 
-const placeholderCover = require('@/assets/images/icon.png'); 
+const placeholderCover = require('@/assets/images/icon.png');
 
 export default function MaisTocadasScreen() {
   const [mostPlayed, setMostPlayed] = useState<MediaItem[]>([]);
@@ -40,7 +41,7 @@ export default function MaisTocadasScreen() {
     // ... (Verificação de segurança)
     return (
       <ThemedView style={styles.centerContainer}>
-        <ThemedText type="subtitle" style={{color: 'red'}}>
+        <ThemedText type="subtitle" style={{ color: 'red' }}>
           Erro Fatal: PlayerContext não foi encontrado.
         </ThemedText>
       </ThemedView>
@@ -58,7 +59,7 @@ export default function MaisTocadasScreen() {
   const loadMostPlayed = async () => {
     setIsLoading(true);
     // 4. CORRIGIDO O TIPO (getMostPlayedMusic retorna MediaItem[])
-    const data: MediaItem[] = await getMostPlayedMusic(); 
+    const data: MediaItem[] = await getMostPlayedMusic();
     setMostPlayed(data);
     setIsLoading(false);
   };
@@ -99,18 +100,14 @@ export default function MaisTocadasScreen() {
           <View style={styles.listItem}>
             {/* O "Rank" (Posição) */}
             <ThemedText style={styles.rankText}>{index + 1}</ThemedText>
-                        <Image
-              style={styles.coverImage}
-              // Nota: 'item.coverUri' foi o que definimos no DB
-              // Se o seu 'getMostPlayedMusic' não busca o 'cover' (Base64)
-              // isto pode não funcionar. O ideal era o 'PlayerContext'
-              // enriquecer esta imagem também, mas por agora usamos o 'coverUri'
-              // que guardámos na Sincronização.
-              // (Revertendo para 'placeholder' por agora, já que
-              // decidimos não guardar 'cover' na BD para o Expo Go)
-              source={placeholderCover}
-              transition={300}
-            />
+
+
+            {item.cover_uri ? (
+              <Image source={{ uri: item.cover_uri }} style={styles.coverImage} transition={300}
+              />
+            ) : (
+              <Image source={placeholderCover} style={styles.coverImage} transition={300} />
+            )}
             {/* Título e Artista */}
             <View style={styles.textContainer}>
               <ThemedText style={styles.title} numberOfLines={1}>
@@ -136,55 +133,55 @@ export default function MaisTocadasScreen() {
 
 // 6. ESTILOS ATUALIZADOS (para o estilo "Rank")
 const styles = StyleSheet.create({
-    centerContainer: {
-      flex: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      gap: 10
-    },
-    listItem: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      paddingHorizontal: 15,
-      paddingVertical: 15, // Aumentar o padding
-      borderBottomWidth: 1,
-      borderBottomColor: '#333'
-    },
-    rankText: {
-      fontSize: 16,
-      fontWeight: 'bold',
-      marginRight: 15,
-      minWidth: 20, // Garante alinhamento
-      textAlign: 'center',
-    },
-    coverImage: {
-      width: 50,
-      height: 50,
-      borderRadius: 4,
-      marginRight: 15,
-    },
-    textContainer: {
-      flex: 1, // Ocupa o espaço do meio
-    },
-    title: {
-      fontWeight: 'bold',
-      fontSize: 16
-    },
-    artist: {
-      fontSize: 14,
-      opacity: 0.8,
-    },
-    playCountContainer: {
-      alignItems: 'flex-end', // Alinha à direita
-      marginLeft: 10,
-    },
-    playCount: {
-      fontSize: 16,
-      fontWeight: 'bold',
-    },
-    playCountLabel: {
-      fontSize: 10,
-      opacity: 0.7,
-    }
+  centerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 10
+  },
+  listItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 15, // Aumentar o padding
+    borderBottomWidth: 1,
+    borderBottomColor: '#333'
+  },
+  rankText: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    marginRight: 15,
+    minWidth: 20, // Garante alinhamento
+    textAlign: 'center',
+  },
+  coverImage: {
+    width: 50,
+    height: 50,
+    borderRadius: 4,
+    marginRight: 15,
+  },
+  textContainer: {
+    flex: 1, // Ocupa o espaço do meio
+  },
+  title: {
+    fontWeight: 'bold',
+    fontSize: 16
+  },
+  artist: {
+    fontSize: 14,
+    opacity: 0.8,
+  },
+  playCountContainer: {
+    alignItems: 'flex-end', // Alinha à direita
+    marginLeft: 10,
+  },
+  playCount: {
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  playCountLabel: {
+    fontSize: 10,
+    opacity: 0.7,
+  }
 });
 

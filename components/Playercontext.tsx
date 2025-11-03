@@ -21,6 +21,8 @@ type MediaItem = {
   duration: number;
   play_count: number;
   artist: string | null; // <-- O único campo de metadados
+  cover_uri?: string | undefined;
+  cover_mime?: string | undefined;
 };
 
 type RepeatMode = 'off' | 'one' | 'all';

@@ -1,20 +1,20 @@
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import React, { useState, useEffect, useContext, useCallback } from 'react';
-import { 
-    FlatList, 
-    Button, 
-    StyleSheet, 
+import {
+    FlatList,
+    Button,
+    StyleSheet,
     ActivityIndicator,
     TouchableOpacity,
     Dimensions,
     View
 } from 'react-native';
-import { Image } from 'expo-image'; 
-import { useFocusEffect, useRouter } from 'expo-router'; 
+import { Image } from 'expo-image';
+import { useFocusEffect, useRouter } from 'expo-router';
 import * as MediaLibrary from 'expo-media-library';
 
-import { syncMediaItems, getVideosPaginated } from '../../../database'; 
+import { syncMediaItems, getVideosPaginated } from '../../../database';
 import { PlayerContext } from '../../../components/Playercontext';
 
 type MediaItem = {
@@ -25,39 +25,38 @@ type MediaItem = {
   play_count: number;
 };
 
-const PAGE_SIZE = 21;
+// --- MUDANÇA 1: Adeus Paginação ---
+const VIDEO_LIMIT = 20; // Vamos buscar os 20 vídeos de uma vez
 const NUM_COLUMNS = 3;
 const { width } = Dimensions.get('window');
 const ITEM_SIZE = (width / NUM_COLUMNS) - 10;
 
-const placeholderCover = require('@/assets/images/icon.png'); 
+const placeholderCover = require('@/assets/images/icon.png');
 
 export default function GaleriaVideosScreen() {
   const [permissionGranted, setPermissionGranted] = useState<boolean | null>(null);
   const [videoFiles, setVideoFiles] = useState<MediaItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
-  const [offset, setOffset] = useState(0);
   
-  // --- MUDANÇA 1: Adicionar um 'lock' de carregamento inicial ---
+  // --- MUDANÇA 2: Remover states de paginação ---
+  // [isLoadingMore, setIsLoadingMore]
+  // [hasMore, setHasMore]
+  // [offset, setOffset]
+  // ...Foram removidos.
+  
   const [initialLoadDone, setInitialLoadDone] = useState(false);
-  // --------------------------------------------------------
 
   const router = useRouter();
   const context = useContext(PlayerContext);
-  if (!context) return null; 
+  if (!context) return null;
   
   const { setIsSyncing } = context;
 
-  // --- MUDANÇA 2: 'useEffect' (só corre 1 vez) ---
-  // Este hook agora faz o carregamento "pesado" inicial.
+  // --- MUDANÇA 3: 'useEffect' (Carrega TODOS 20) ---
   useEffect(() => {
     const handleInitialLoad = async () => {
-      setIsLoading(true); // <-- Mostra "Loading..." SÓ na primeira vez
-      setVideoFiles([]); 
-      setOffset(0);
-      setHasMore(true);
+      setIsLoading(true);
+      setVideoFiles([]);
 
       const { status } = await MediaLibrary.requestPermissionsAsync();
       if (status !== 'granted') {
@@ -68,54 +67,43 @@ export default function GaleriaVideosScreen() {
       setPermissionGranted(true);
       
       // 1. CARREGAR VÍDEOS (Leitura)
-      const initialFiles = await getVideosPaginated(PAGE_SIZE, 0) as MediaItem[];
+      console.log(`A carregar ${VIDEO_LIMIT} vídeos...`);
+      const initialFiles = await getVideosPaginated(VIDEO_LIMIT, 0) as MediaItem[];
       setVideoFiles(initialFiles);
-      setOffset(PAGE_SIZE);
-      if (initialFiles.length < PAGE_SIZE) setHasMore(false);
-      else setHasMore(true);
       
-      setIsLoading(false); // <-- Termina o Loading
-      setInitialLoadDone(true); // <-- Marca como "feito"
+      setIsLoading(false);
+      setInitialLoadDone(true); 
 
-      // 2. SINCRONIZAR EM SEGUNDO PLANO (Escrita)
+      // 2. SINCRONIZAR EM SEGUNDO PLANO
       syncInBackground();
     };
     
     handleInitialLoad();
-  }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
-  // ----------------------------------------------------
+  }, []);
 
-  // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
+  // --- MUDANÇA 4: 'useFocusEffect' (Atualiza TODOS 20) ---
   useFocusEffect(
     useCallback(() => {
-      // Não corre na primeira vez (o 'useEffect' já tratou disso)
       if (!initialLoadDone) return;
 
-      console.log("Foco na Galeria, refresh silencioso...");
-
-      // NÃO faz setIsLoading(true)
-      // NÃO faz setVideoFiles([])
-
-      // Apenas busca a Página 1 para atualizar a lista
-      getVideosPaginated(PAGE_SIZE, 0).then(files => {
+      console.log(`Foco na Galeria, refresh silencioso (${VIDEO_LIMIT})...`);
+      
+      // Apenas busca os 20 vídeos de novo para atualizar
+      getVideosPaginated(VIDEO_LIMIT, 0).then(files => {
           setVideoFiles(files as MediaItem[]);
-          setOffset(PAGE_SIZE);
-          if (files.length < PAGE_SIZE) setHasMore(false);
-          else setHasMore(true);
       });
       
-    }, [initialLoadDone]) // Depende do 'initialLoadDone'
+    }, [initialLoadDone]) // (offset foi removido das dependências)
   );
-  // ---------------------------------------------------------
-
-  // (syncInBackground - sem alterações)
+  
+  // (syncInBackground - Já está correto com 'first: 20')
   const syncInBackground = async () => {
-    console.log("A iniciar sincronização em segundo plano...");
+    console.log("A iniciar sincronização em segundo plano (limite de 20)...");
     try {
         setIsSyncing(true);
         const assets = await MediaLibrary.getAssetsAsync({
             mediaType: 'video',
-            first: 1000,
+            first: 20, // Combina com o VIDEO_LIMIT
         });
         
         await syncMediaItems(assets.assets);
@@ -128,22 +116,9 @@ export default function GaleriaVideosScreen() {
     }
   };
 
-  // (loadMoreVideos - sem alterações)
-  const loadMoreVideos = async () => {
-    if (isLoadingMore || !hasMore) return;
-    setIsLoadingMore(true);
-    
-    console.log(`A carregar mais vídeos... (offset: ${offset})`);
-    const newFiles = await getVideosPaginated(PAGE_SIZE, offset) as MediaItem[];
-    if (newFiles.length > 0) {
-        setVideoFiles(prevFiles => [...prevFiles, ...newFiles]);
-        setOffset(prevOffset => prevOffset + newFiles.length);
-    }
-    if (newFiles.length < PAGE_SIZE) {
-        setHasMore(false);
-    }
-    setIsLoadingMore(false);
-  };
+  // --- MUDANÇA 5: Remover 'loadMoreVideos' e 'renderFooter' ---
+  // const loadMoreVideos = async () => { ... } // DELETADA
+  // const renderFooter = () => { ... } // DELETADA
 
   // (handlePlayVideo - sem alterações)
   const handlePlayVideo = (item: MediaItem) => {
@@ -167,9 +142,6 @@ export default function GaleriaVideosScreen() {
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Permissão Negada</ThemedText>
-        {/* O 'Button' aqui agora chama o 'handleInitialLoad' (que está no useEffect)
-            mas na prática, devíamos pedir permissão de novo.
-            Para simplificar, vamos deixar como estava. */}
         <Button title="Tentar Novamente" onPress={() => {}} /> 
       </ThemedView>
     );
@@ -181,10 +153,6 @@ export default function GaleriaVideosScreen() {
       </ThemedView>
     );
   }
-  const renderFooter = () => { 
-    if (!isLoadingMore) return null;
-    return <ActivityIndicator style={{ paddingVertical: 20 }} />;
-  };
   // -------------------------------------------------
 
   return (
@@ -211,9 +179,10 @@ export default function GaleriaVideosScreen() {
           </View>
         </TouchableOpacity>
       )}
-      onEndReached={loadMoreVideos} 
-      onEndReachedThreshold={0.5} 
-      ListFooterComponent={renderFooter} 
+      // --- MUDANÇA 6: Paginação Removida da FlatList ---
+      // onEndReached={loadMoreVideos} 
+      // onEndReachedThreshold={0.5} 
+      // ListFooterComponent={renderFooter}
     />
   );
 }
@@ -255,4 +224,3 @@ const styles = StyleSheet.create({
         fontWeight: 'bold',
     }
 });
-

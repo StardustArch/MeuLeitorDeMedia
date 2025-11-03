@@ -23,6 +23,8 @@ type MediaItem = {
   duration: number;
   artist: string | null; // <-- Único campo de metadados
   play_count: number;
+  cover_uri?: string | undefined;
+  cover_mime?: string | undefined;
 };
 
 /**
@@ -39,6 +41,8 @@ export const initDatabase = async () => {
                 title TEXT,
                 type TEXT,
                 artist TEXT, -- <-- Coluna para o cache
+                cover_uri TEXT,
+                cover_mime TEXT,
                 duration REAL,
                 play_count INTEGER DEFAULT 0
             );`
@@ -101,28 +105,32 @@ export const syncMediaItems = async (assets: Asset[]) => {
 /**
  * Atualiza uma música no DB com o artista e título.
  */
-export const updateMediaMetadata = async (id: number, metadata: {
-  title?: string,
-  artist?: string,
-}) => {
+export const updateMediaMetadata = async (
+  id: number,
+  metadata: { title?: string; artist?: string; cover_uri?: string; cover_mime?: string }
+) => {
   try {
     const db = await dbPromise;
     await db.runAsync(
-      `UPDATE media SET title = ?, artist = ? WHERE id = ?;`,
+      `UPDATE media 
+       SET title = ?, artist = ?, cover_uri = ?, cover_mime = ?
+       WHERE id = ?;`,
       [
-        // --- A CORREÇÃO ESTÁ AQUI ---
-        // Usamos '?? null' para converter 'undefined' em 'null'
         metadata.title ?? null,
         metadata.artist ?? null,
-        id
-        // -----------------------------
+        metadata.cover_uri ?? null,
+        metadata.cover_mime ?? null,
+        id,
       ]
     );
-    console.log(`Metadados (artista) salvos no cache do DB para o ID: ${id}`);
+       const result = await db.getFirstAsync('SELECT cover_uri, cover_mime FROM media WHERE id = ?', [id]);
+    console.log('✅ DB atualizado:', result);
+    console.log(`Metadados (com capa) salvos no DB para o ID: ${id}`);
   } catch (e) {
     console.error("Erro ao salvar metadados no DB:", e);
   }
 };
+
 // ---------------------------------
 
 export const recordPlay = async (mediaId: number) => {

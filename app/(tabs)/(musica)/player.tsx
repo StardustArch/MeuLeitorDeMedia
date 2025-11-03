@@ -23,9 +23,8 @@
     duration: number;
     play_count: number;
     artist: string | null; // <-- O único campo de metadados
-    // (Campos de capa removidos, pois não estão no Contexto)
-    cover?: string;
-    coverMimeType?: string;
+    cover_uri?: string | undefined;
+    cover_mime?: string | undefined;
   };
   // -----------------------------------------------------------
 
@@ -143,12 +142,17 @@
           <View style={styles.nowPlayingArea}>
             
             {/* --- MUDANÇA 3: A 'Image' está corrigida --- */}
-            <Image
-              style={styles.playerCoverImage}
-              source={placeholderCover} 
-              placeholder={placeholderCover}
-              transition={300}
-            />
+<Image
+  style={styles.playerCoverImage}
+  source={
+    currentSong.cover_uri
+      ? { uri: currentSong.cover_uri }
+      : placeholderCover
+  }
+  placeholder={placeholderCover}
+  transition={300}
+/>
+
             
             <View style={styles.trackInfo}>
               <ThemedText style={styles.title} numberOfLines={2}>

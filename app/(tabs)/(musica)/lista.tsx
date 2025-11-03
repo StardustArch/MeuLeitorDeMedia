@@ -9,6 +9,8 @@ import {
   ActivityIndicator,
   TouchableOpacity
 } from 'react-native';
+import { Image } from 'expo-image';
+
 
 import * as MediaLibrary from 'expo-media-library';
 import { useNavigation } from '@react-navigation/native';
@@ -26,6 +28,8 @@ type MediaItem = {
   duration: number;
   play_count: number;
   artist: string | null;
+  cover_uri?: string | undefined;
+  cover_mime?: string | undefined;
 };
 
 const PAGE_SIZE = 20;
@@ -55,6 +59,7 @@ export default function ListaScreen() {
       </ThemedView>
     );
   }
+  const placeholderCover = require('@/assets/images/icon.png');
 
   const { playFromQueue, setIsSyncing } = context;
 
@@ -92,44 +97,53 @@ export default function ListaScreen() {
       // 2. SINCRONIZAR EM SEGUNDO PLANO (ESCRITA LENTA)
       syncInBackground();
     };
-    
+
     handleInitialLoad();
   }, []); // <-- O '[]' vazio garante que isto só corre 1 vez
 
   useEffect(() => {
-  if (musicFiles.length > 0) {
-    console.log('Iniciando carregamento lento de metadados...');
-    loadMetadataSlowly(musicFiles, 1200, (id, metadata) => {
-      setMusicFiles(prev =>
-        prev.map(item => item.id === id ? { ...item, ...metadata } : item)
-      );
-    });
-  }
-}, [musicFiles.length]);
+    if (musicFiles.length > 0) {
+      console.log('Iniciando carregamento lento de metadados...');
+      loadMetadataSlowly(musicFiles, 1200, (id, metadata) => {
+        setMusicFiles(prev =>
+          prev.map(item => item.id === id ? { ...item, ...metadata } : item)
+        );
+      });
+    }
+  }, [musicFiles.length]);
 
 
   // --- MUDANÇA 3: 'useFocusEffect' (agora é "silencioso") ---
-useFocusEffect(
+// --- MUDANÇA 3: 'useFocusEffect' (Corrigido) ---
+  useFocusEffect(
     useCallback(() => {
       if (!initialLoadDone) return;
 
-      // Atrasar a busca para permitir que a animação da tab termine
+      // Se o offset for 0 (primeira carga), busca PAGE_SIZE.
+      // Senão, busca *tudo* desde o início (0) até o offset atual (ex: 20, 30...).
+      const itemsToFetch = offset === 0 ? PAGE_SIZE : offset;
+
       const timer = setTimeout(() => {
-        console.log("Foco na ListaScreen, refresh silencioso (atrasado)...");
+        console.log(`Foco na ListaScreen, refresh silencioso de ${itemsToFetch} items...`);
 
-        getMusicPaginated(PAGE_SIZE, 0).then(files => {
+        // Busca *todos* os items já carregados (do 0 até o offset atual)
+        getMusicPaginated(itemsToFetch, 0).then(files => {
           const music = files as MediaItem[];
-          setMusicFiles(music);
-          setOffset(PAGE_SIZE);
-          setHasMore(music.length >= PAGE_SIZE);
+          
+          setMusicFiles(music); // Define a lista com os 20, 30, etc.
+          
+          // Define o offset para o valor correto
+          setOffset(music.length); 
+          
+          // Atualiza o 'hasMore'
+          setHasMore(music.length === itemsToFetch);
         });
-      }, 0); // 0ms é suficiente para 'atrasar'
+      }, 0); 
 
-      // Limpar o timer se o utilizador sair do ecrã rapidamente
-      return () => clearTimeout(timer); 
+      return () => clearTimeout(timer);
 
-    }, [initialLoadDone]) // Depende do 'initialLoadDone'
-  );  
+    }, [initialLoadDone, offset]) // <-- ADICIONA 'offset' AQUI
+  );
 
   // (syncInBackground - sem alterações)
   const syncInBackground = async () => {
@@ -138,7 +152,7 @@ useFocusEffect(
       setIsSyncing(true);
       const assets = await MediaLibrary.getAssetsAsync({
         mediaType: 'audio',
-        first: 5000,
+        first: 20,
       });
       await syncMediaItems(assets.assets);
       console.log("Sincronização em segundo plano concluída.");
@@ -166,7 +180,7 @@ useFocusEffect(
       });
       setOffset(prevOffset => prevOffset + newFiles.length);
     }
-    
+
     if (newFiles.length < PAGE_SIZE) {
       setHasMore(false);
     }
@@ -197,7 +211,7 @@ useFocusEffect(
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Permissão Negada</ThemedText>
-        <Button title="Tentar Novamente" onPress={() => {}} />
+        <Button title="Tentar Novamente" onPress={() => { }} />
       </ThemedView>
     );
   }
@@ -206,7 +220,7 @@ useFocusEffect(
     return (
       <ThemedView style={styles.centerContainer}>
         <ThemedText type="subtitle">Nenhuma música encontrada</ThemedText>
-        <Button title="Procurar Novamente" onPress={() => {}} />
+        <Button title="Procurar Novamente" onPress={() => { }} />
       </ThemedView>
     );
   }
@@ -223,11 +237,31 @@ useFocusEffect(
       renderItem={({ item }) => (
         <TouchableOpacity onPress={() => handlePlay(item)}>
           <View style={styles.listItem}>
-            <ThemedText style={styles.title} numberOfLines={1}>{item.title || 'Título Desconhecido'}</ThemedText>
-            {/* Mostra o Artista se existir, senão a Duração */}
-            <ThemedText style={styles.subtitle} numberOfLines={1}>
-              {item.artist || `${(item.duration / 60).toFixed(2)} min`}
-            </ThemedText>
+            {/* 1. Lógica da Imagem */}
+            {item.cover_uri ? (
+              <Image
+                source={{ uri: item.cover_uri }}
+                style={{ width: 40, height: 40, borderRadius: 4, marginRight: 10 }}
+              />
+            ) : (
+              <Image
+                source={placeholderCover}
+                style={{ width: 40, height: 40, borderRadius: 4, marginRight: 10 }}
+              />
+            )}
+            {/* * GARANTA QUE NÃO HÁ NADA (ESPAÇOS, TEXTO, COMENTÁRIOS) AQUI
+              * entre o '}' acima e o '<View' abaixo.
+            */}
+            {/* 2. View dos Textos */}
+            <View style={{ flex: 1 }}>
+              <ThemedText style={styles.title} numberOfLines={1}>
+                {item.title || 'Título Desconhecido'}
+              </ThemedText>
+              <ThemedText style={styles.subtitle} numberOfLines={1}>
+                {item.artist || `${(item.duration / 60).toFixed(2)} min`}
+              </ThemedText>
+            </View>
+
           </View>
         </TouchableOpacity>
       )}
@@ -247,8 +281,10 @@ const styles = StyleSheet.create({
     gap: 10
   },
   listItem: {
-    paddingHorizontal: 20,
-    paddingVertical: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 15,
+    paddingVertical: 15, // Aumentar o padding
     borderBottomWidth: 1,
     borderBottomColor: '#333'
   },
